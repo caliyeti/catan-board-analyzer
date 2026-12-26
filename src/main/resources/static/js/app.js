@@ -62,7 +62,9 @@ const PATH_STYLES = getPathStylesFromCss();
 // ============================================================================
 // DOM ELEMENTS
 // ============================================================================
+
 const canvas = document.getElementById("board");
+
 const dom = {
   // Layout & Navigation
   menuToggle: document.getElementById("menu-toggle"),
@@ -89,6 +91,7 @@ const dom = {
 // ============================================================================
 // APPLICATION STATE
 // ============================================================================
+
 const state = {
   // Network & Timing
   debounceTimer: null,
@@ -134,7 +137,7 @@ function getBoardHexSeed() {
 
 function getBoardHexTiles() {
   if (!state.boardData) return [];
-  return state.boardData.hexTiles || state.boardData.hexTiles || [];
+  return state.boardData.hexTiles || [];
 }
 
 function getBoardIntersections() {
@@ -207,13 +210,12 @@ function getSelectedHarbor() {
     : null;
 }
 
-
-
 // ============================================================================
 // GEOMETRY & HIT-TESTING
 // foreground first, background last
 // Harbor → Intersection → Path → HexTile
 // ============================================================================
+
 function calculateAutoRadius(width, height, orientation, scenario) {
   const availW = Math.max(100, width - PADDING * 2);
   const availH = Math.max(100, height - PADDING * 2);
@@ -232,16 +234,17 @@ function calculateAutoRadius(width, height, orientation, scenario) {
 }
 
 function isPointInPolygon(px, py, vertices) {
+  if (!Array.isArray(vertices) || vertices.length < 3) return false;
   let inside = false;
   for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
     const xi = vertices[i].x;
     const yi = vertices[i].y;
     const xj = vertices[j].x;
     const yj = vertices[j].y;
-
+    const dy = yj - yi;
+    if (Math.abs(dy) < 1e-9) continue;
     const intersect =
-      yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
-
+        yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / dy + xi;
     if (intersect) inside = !inside;
   }
   return inside;
@@ -257,6 +260,85 @@ function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
+function getHarborPolygon(v1, v2, nx, ny, radius) {
+  const edgeDx = v2.x - v1.x;
+  const edgeDy = v2.y - v1.y;
+  const edgeLen = Math.hypot(edgeDx, edgeDy) || 1;
+  const tx = edgeDx / edgeLen;
+  const ty = edgeDy / edgeLen;
+
+  const midX = (v1.x + v2.x) / 2;
+  const midY = (v1.y + v2.y) / 2;
+
+  // Ensure outward normal is perpendicular to the coastal edge and points away from board center
+  const boardCx = (state.cssSize?.width || 0) / 2;
+  const boardCy = (state.cssSize?.height || 0) / 2;
+  let ox = nx;
+  let oy = ny;
+  if (!Number.isFinite(ox) || !Number.isFinite(oy) || Math.hypot(ox, oy) < 1e-6) {
+    ox = -ty;
+    oy = tx;
+  } else {
+    const dotT = ox * tx + oy * ty;
+    ox -= dotT * tx;
+    oy -= dotT * ty;
+    const nLen = Math.hypot(ox, oy) || 1;
+    ox /= nLen;
+    oy /= nLen;
+  }
+  if (ox * (midX - boardCx) + oy * (midY - boardCy) < 0) {
+    ox = -ox;
+    oy = -oy;
+  }
+
+  // Gap between the coastal edge and the pentagon base
+  const gap = Math.max(4, radius * 0.12);
+  const baseX = midX + ox * gap;
+  const baseY = midY + oy * gap;
+
+  // Pentagon: 60° base angles, 150° shoulders, 120° peak
+  const L = Math.min(edgeLen * 0.78, radius * 0.92);
+  const scale = L / 10;
+  const sqrt3 = Math.sqrt(3);
+
+  const localPts = [
+    { u: -5 * scale, v: 0 },                 // A (60°)
+    { u:  5 * scale, v: 0 },                 // B (60°)
+    { u:  3 * scale, v: 2 * sqrt3 * scale }, // C (150°)
+    { u:  0,         v: 3 * sqrt3 * scale }, // D (120°)
+    { u: -3 * scale, v: 2 * sqrt3 * scale }, // E (150°)
+  ];
+
+  const points = localPts.map((pt) => ({
+    x: baseX + tx * pt.u + ox * pt.v,
+    y: baseY + ty * pt.u + oy * pt.v,
+  }));
+
+  const anchor = { x: midX, y: midY };
+  const baseCenter = { x: baseX, y: baseY };
+  const centerV = 1.65 * sqrt3 * scale;
+  const center = {
+    x: baseX + ox * centerV,
+    y: baseY + oy * centerV,
+  };
+
+  return {
+    points,
+    center,
+    anchor,
+    baseCenter,
+    gap,
+    midX,
+    midY,
+    tx,
+    ty,
+    ox,
+    oy,
+    baseWidth: L,
+    height: 3 * sqrt3 * scale,
+  };
+}
+
 function findClickedHexTile(px, py) {
   return (
       getBoardHexTiles().find((hexTile) =>
@@ -266,14 +348,27 @@ function findClickedHexTile(px, py) {
 }
 
 function findClickedHarbor(px, py) {
-  return (
-    getBoardHarbors().find((h) => {
-      if (h._screenX === undefined) return false;
-      return Math.hypot(px - h._screenX, py - h._screenY) <= h._screenR * 1.15;
-    }) || null
-  );
+  const harbors = getBoardHarbors();
+  for (let i = harbors.length - 1; i >= 0; i--) {
+    const h = harbors[i];
+    if (Array.isArray(h._screenPoly) && h._screenPoly.length >= 3) {
+      if (
+          h._screenX !== undefined &&
+          h._screenR !== undefined &&
+          Math.hypot(px - h._screenX, py - h._screenY) > h._screenR * 1.8
+      ) {
+        continue;
+      }
+      if (isPointInPolygon(px, py, h._screenPoly)) return h;
+      continue;
+    }
+    if (h._screenX === undefined) continue;
+    if (Math.hypot(px - h._screenX, py - h._screenY) <= h._screenR * 1.15) {
+      return h;
+    }
+  }
+  return null;
 }
-
 function findClickedIntersection(px, py, threshold = 10) {
   let closest = null;
   let minDist = threshold;
@@ -317,6 +412,7 @@ function findClickedPath(px, py, threshold = 9) {
 // background first, foreground last
 // HexTile → Path → Intersection → Harbor
 // ============================================================================
+
 function renderCanvas() {
   const { canvas, ctx } = dom;
   if (!state.boardData || !canvas || !ctx) return;
@@ -339,6 +435,7 @@ function renderCanvas() {
     }
     drawSingleHexTile(hexTile, radius, false);
   }
+
   if (selectedHexTile) {
     drawSingleHexTile(selectedHexTile, radius, true);
   }
@@ -352,6 +449,7 @@ function renderCanvas() {
     }
     drawSinglePath(path, radius, false);
   }
+
   if (selectedPath) {
     drawSinglePath(selectedPath, radius, true);
   }
@@ -365,6 +463,7 @@ function renderCanvas() {
     }
     drawSingleIntersection(intersection, radius, false);
   }
+
   if (selectedIntersection) {
     drawSingleIntersection(selectedIntersection, radius, true);
   }
@@ -514,7 +613,6 @@ function drawSingleHarbor(harbor, radius, isSelected) {
   const midX = (v1.x + v2.x) / 2;
   const midY = (v1.y + v2.y) / 2;
 
-  // Determine outward normal away from the adjacent land hexTile
   const adjacentHexTiles = (path.adjacentHexTileIds || [])
     .map((id) => state.hexTileMap.get(id))
     .filter(Boolean);
@@ -523,49 +621,65 @@ function drawSingleHarbor(harbor, radius, isSelected) {
 
   const refX = landHexTile ? landHexTile.centerX : state.cssSize.width / 2;
   const refY = landHexTile ? landHexTile.centerY : state.cssSize.height / 2;
-  const dx = midX - refX;
-  const dy = midY - refY;
-  const dist = Math.hypot(dx, dy) || 1;
-  const offset = radius * 0.52;
-  const hx = midX + (dx / dist) * offset;
-  const hy = midY + (dy / dist) * offset;
-  const badgeRadius = radius * 0.28;
+  const nx = midX - refX;
+  const ny = midY - refY;
 
-  // Cache screen hit-test coordinates on the harbor object
-  harbor._screenX = hx;
-  harbor._screenY = hy;
-  harbor._screenR = badgeRadius;
+  const { points, center, baseWidth, height } = getHarborPolygon(
+      v1,
+      v2,
+      nx,
+      ny,
+      radius
+  );
+
+  harbor._screenPoly = points;
+  harbor._screenX = center.x;
+  harbor._screenY = center.y;
+  harbor._screenR = Math.max(baseWidth, height) * 0.6;
 
   ctx.save();
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-
-  // 1. Wooden dock piers connecting path endpoints to harbor badge
   ctx.beginPath();
-  ctx.moveTo(v1.x, v1.y);
-  ctx.lineTo(hx, hy);
-  ctx.lineTo(v2.x, v2.y);
-  ctx.lineWidth = Math.max(2, radius * 0.08);
-  ctx.strokeStyle = "#92400e";
-  ctx.stroke();
+  points.forEach((pt, idx) => {
+    if (idx === 0) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
+  });
+  ctx.closePath();
 
-  // 2. Harbor badge circle
-  ctx.beginPath();
-  ctx.arc(hx, hy, badgeRadius, 0, Math.PI * 2);
   ctx.fillStyle = style.fill;
   ctx.fill();
-  ctx.lineWidth = isSelected ? 3 : 1.5;
+  ctx.lineWidth = isSelected ? 3 : 1.75;
   ctx.strokeStyle = isSelected ? "#fef08a" : "#1e293b";
   ctx.stroke();
 
-  // 3. Ratio label (e.g., "2:1" or "3:1")
-  ctx.fillStyle = style.text;
-  ctx.font = `bold ${Math.max(8, Math.round(radius * 0.21))}px system-ui, sans-serif`;
-  ctx.fillText(style.ratio, hx, hy - badgeRadius * 0.18);
+  const ratioText = style.ratio;
+  const resourceText = (style.label || "?").toUpperCase();
+  const maxTextWidth = Math.max(12, baseWidth * 0.56);
 
-  // 4. Resource label beneath ratio
-  ctx.font = `600 ${Math.max(7, Math.round(radius * 0.15))}px system-ui, sans-serif`;
-  ctx.fillText(style.label.toUpperCase(), hx, hy + badgeRadius * 0.36);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = style.text;
+
+  // 1. Ratio
+  let ratioPx = Math.max(8, Math.round(radius * 0.17));
+  ctx.font = `800 ${ratioPx}px system-ui, sans-serif`;
+  const ratioW = ctx.measureText(ratioText).width;
+  if (ratioW > maxTextWidth && ratioW > 0) {
+    ratioPx = Math.max(7, Math.floor(ratioPx * (maxTextWidth / ratioW)));
+    ctx.font = `800 ${ratioPx}px system-ui, sans-serif`;
+  }
+  const ratioY = center.y - height * 0.18;
+  ctx.fillText(ratioText, center.x, ratioY);
+
+  // 2. Resource label
+  let labelPx = Math.max(7, Math.round(radius * 0.125));
+  ctx.font = `700 ${labelPx}px system-ui, sans-serif`;
+  const labelW = ctx.measureText(resourceText).width;
+  if (labelW > maxTextWidth && labelW > 0) {
+    labelPx = Math.max(6, Math.floor(labelPx * (maxTextWidth / labelW)));
+    ctx.font = `700 ${labelPx}px system-ui, sans-serif`;
+  }
+  const labelY = ratioY + ratioPx * 0.95;
+  ctx.fillText(resourceText, center.x, labelY);
 
   ctx.restore();
 }
@@ -592,7 +706,36 @@ function updateSelection({
   clearAllPaletteButtons();
 
   if (harbor) {
-    dom.selectedHexTileInfo.textContent = `Harbor #${harbor.id} | ${harbor.type} (Path #${harbor.edgeId})`;
+    const path = state.pathMap.get(harbor.edgeId) || null;
+
+    const intersectionIds =
+        Array.isArray(harbor.intersectionIds) && harbor.intersectionIds.length
+        ? harbor.intersectionIds
+        : path
+          ? [path.startIntersectionId, path.endIntersectionId].filter(
+                (id) => id != null
+            )
+          : [];
+
+    const touchingHexTiles = (path?.adjacentHexTileIds || [])
+        .map((id) => state.hexTileMap.get(id))
+        .filter(Boolean);
+
+    const terrainText = touchingHexTiles.length
+                        ? touchingHexTiles
+                            .map((t) => {
+                              const token = t.numberToken != null ? ` ${t.numberToken}` : "";
+                              return `#${t.id} ${t.terrain}${token}`;
+                            })
+                            .join(", ")
+                        : "None";
+
+    const intersectionsText = intersectionIds.length
+                              ? `[${intersectionIds.join(", ")}]`
+                              : "[]";
+
+    dom.selectedHexTileInfo.textContent = `Harbor #${harbor.id} ${harbor.type} | Path #${harbor.edgeId} | Intersections ${intersectionsText} | HexTiles [${terrainText}]`;
+
     dom.harborButtons.forEach((btn) => {
       const isMatch = btn.dataset.harbor === harbor.type;
       btn.classList.toggle("active", isMatch);
@@ -602,18 +745,104 @@ function updateSelection({
   }
 
   if (intersection) {
-    const hexTilesText = (intersection.adjacentHexTileIds || []).join(", ");
+    const touchingHexTiles = (intersection.adjacentHexTileIds || [])
+        .map((id) => state.hexTileMap.get(id))
+        .filter(Boolean);
+
+    const terrainText = touchingHexTiles.length
+                        ? touchingHexTiles
+                            .map((t) => {
+                              const token = t.numberToken != null ? ` ${t.numberToken}` : "";
+                              return `#${t.id} ${t.terrain}${token}`;
+                            })
+                            .join(", ")
+                        : "None";
+
     const pathsText = (intersection.adjacentPathIds || []).join(", ");
-    dom.selectedHexTileInfo.textContent = `Intersection #${intersection.id} | HexTiles [${hexTilesText}] | Paths [${pathsText}]`;
+
+    const linkedMap = new Map();
+    for (const h of getBoardHarbors()) {
+      if (
+          Array.isArray(h.intersectionIds) &&
+          h.intersectionIds.includes(intersection.id)
+      ) {
+        linkedMap.set(h.id, h);
+      }
+    }
+    for (const pathId of intersection.adjacentPathIds || []) {
+      const h = state.pathMap.get(pathId)?.harbor;
+      if (h && !linkedMap.has(h.id)) {
+        linkedMap.set(h.id, h);
+      }
+    }
+
+    const linkedHarbors = [...linkedMap.values()];
+    const harborText = linkedHarbors.length
+                       ? ` | ${linkedHarbors.length === 1 ? "Harbor" : "Harbors"}: ${linkedHarbors
+            .map((h) => `#${h.id} ${h.type}`)
+            .join(", ")}`
+                       : "";
+
+    dom.selectedHexTileInfo.textContent = `Intersection #${intersection.id} | HexTiles [${terrainText}] | Paths [${pathsText}]${harborText}`;
+
+    if (linkedHarbors.length === 1) {
+      const matchType = linkedHarbors[0].type;
+      dom.harborButtons.forEach((btn) => {
+        const isMatch = btn.dataset.harbor === matchType;
+        btn.classList.toggle("active", isMatch);
+        if (isMatch) state.brushHarbor = matchType;
+      });
+    }
     return;
   }
 
   if (path) {
-    const harborLabel = path.harbor ? ` | Harbor: ${path.harbor.type}` : "";
-    dom.selectedHexTileInfo.textContent = `Path #${path.id} | ${path.type} | HexTiles [${path.adjacentHexTileIds.join(", ")}]${harborLabel}`;
+    const touchingHexTiles = (path.adjacentHexTileIds || [])
+        .map((id) => state.hexTileMap.get(id))
+        .filter(Boolean);
+
+    const terrainText = touchingHexTiles.length
+                        ? touchingHexTiles
+                            .map((t) => {
+                              const token = t.numberToken != null ? ` ${t.numberToken}` : "";
+                              return `#${t.id} ${t.terrain}${token}`;
+                            })
+                            .join(", ")
+                        : "None";
+
+    const intersectionIds = [
+      path.startIntersectionId,
+      path.endIntersectionId,
+    ].filter((id) => id != null);
+    const intersectionsText = intersectionIds.length
+                              ? `[${intersectionIds.join(", ")}]`
+                              : "[]";
+
+    const linkedMap = new Map();
     if (path.harbor) {
+      linkedMap.set(path.harbor.id, path.harbor);
+    }
+    for (const h of getBoardHarbors()) {
+      if (h.edgeId === path.id && !linkedMap.has(h.id)) {
+        linkedMap.set(h.id, h);
+      }
+    }
+
+    const linkedHarbors = [...linkedMap.values()];
+    const harborText = linkedHarbors.length
+                       ? ` | ${linkedHarbors.length === 1 ? "Harbor" : "Harbors"}: ${linkedHarbors
+            .map((h) => `#${h.id} ${h.type}`)
+            .join(", ")}`
+                       : "";
+
+    dom.selectedHexTileInfo.textContent = `Path #${path.id} ${path.type} | HexTiles [${terrainText}] | Intersections ${intersectionsText}${harborText}`;
+
+    if (linkedHarbors.length === 1) {
+      const matchType = linkedHarbors[0].type;
       dom.harborButtons.forEach((btn) => {
-        btn.classList.toggle("active", btn.dataset.harbor === path.harbor.type);
+        const isMatch = btn.dataset.harbor === matchType;
+        btn.classList.toggle("active", isMatch);
+        if (isMatch) state.brushHarbor = matchType;
       });
     }
     return;
@@ -622,7 +851,37 @@ function updateSelection({
   if (hexTile) {
     const tokenText =
         hexTile.numberToken != null ? `Token ${hexTile.numberToken}` : "No Token";
-    dom.selectedHexTileInfo.textContent = `HexTile #${hexTile.id} | ${hexTile.terrain} (${tokenText}) | Axial (${hexTile.q}, ${hexTile.r})`;
+
+    const intersectionIds = Array.isArray(hexTile.intersectionIds)
+                            ? hexTile.intersectionIds
+                            : [];
+    const intersectionsText = intersectionIds.length
+                              ? `[${intersectionIds.join(", ")}]`
+                              : "[]";
+
+    const pathIds = getBoardPaths()
+        .filter((p) => (p.adjacentHexTileIds || []).includes(hexTile.id))
+        .map((p) => p.id);
+    const pathsText = pathIds.length ? `[${pathIds.join(", ")}]` : "[]";
+
+    const linkedMap = new Map();
+    for (const h of getBoardHarbors()) {
+      const touchesPath = pathIds.includes(h.edgeId);
+      const touchesIntersection =
+          Array.isArray(h.intersectionIds) &&
+          h.intersectionIds.some((id) => intersectionIds.includes(id));
+      if (touchesPath || touchesIntersection) {
+        linkedMap.set(h.id, h);
+      }
+    }
+    const linkedHarbors = [...linkedMap.values()];
+    const harborText = linkedHarbors.length
+                       ? ` | ${linkedHarbors.length === 1 ? "Harbor" : "Harbors"}: ${linkedHarbors
+            .map((h) => `#${h.id} ${h.type}`)
+            .join(", ")}`
+                       : "";
+
+    dom.selectedHexTileInfo.textContent = `HexTile #${hexTile.id} ${hexTile.terrain} (${tokenText}) | Axial (${hexTile.q}, ${hexTile.r}) | Paths ${pathsText} | Intersections ${intersectionsText}${harborText}`;
 
     dom.terrainButtons.forEach((btn) => {
       const isMatch = btn.dataset.terrain === hexTile.terrain;
@@ -634,12 +893,21 @@ function updateSelection({
       const rawToken = btn.dataset.token;
       const isMatch =
           hexTile.numberToken == null
-              ? isClearTokenValue(rawToken)
-              : !isClearTokenValue(rawToken) && Number(rawToken) === hexTile.numberToken;
-
+          ? isClearTokenValue(rawToken)
+          : !isClearTokenValue(rawToken) &&
+            Number(rawToken) === hexTile.numberToken;
       btn.classList.toggle("active", isMatch);
       if (isMatch) state.brushToken = rawToken;
     });
+
+    if (linkedHarbors.length === 1) {
+      const matchType = linkedHarbors[0].type;
+      dom.harborButtons.forEach((btn) => {
+        const isMatch = btn.dataset.harbor === matchType;
+        btn.classList.toggle("active", isMatch);
+        if (isMatch) state.brushHarbor = matchType;
+      });
+    }
     return;
   }
 
@@ -650,6 +918,7 @@ function updateSelection({
 // ============================================================================
 // API & DATA FETCHING
 // ============================================================================
+
 async function fetchAndRenderGrid() {
   if (!dom.container) return;
 
@@ -782,7 +1051,7 @@ function handleTerrainButtonClick(event) {
     selectedHexTile.numberToken = null;
   }
 
-  updateSelection({ hexTile: hexTile });
+  updateSelection({ hexTile: selectedHexTile });
   renderCanvas();
 }
 
@@ -822,9 +1091,19 @@ function handleHarborButtonClick(event) {
     return;
   }
 
-  // Case 2: Attaching or updating a harbor on a selected COASTAL path
+  // Case 2: Attaching, updating, or removing a harbor on a selected COASTAL path
   const path = getSelectedPath();
   if (path?.type !== "COASTAL" || !state.brushHarbor || state.brushHarbor === "NONE") {
+    return;
+  }
+
+  if (state.brushHarbor === "REMOVE") {
+    if (path.harbor) {
+      removeHarbor(path.harbor.id);
+      state.selectedHarborId = null;
+      updateSelection({ path });
+      renderCanvas();
+    }
     return;
   }
 
@@ -833,14 +1112,14 @@ function handleHarborButtonClick(event) {
     state.selectedHarborId = path.harbor.id;
   } else {
     const harbors = getBoardHarbors();
-    const nextId = harbors.reduce((max, h) => Math.max(max, h.id), 0) + 1;
+    const nextId =
+        harbors.reduce((max, h) => Math.max(max, Number(h.id) || 0), 0) + 1;
     const newHarbor = {
       id: nextId,
       edgeId: path.id,
       type: state.brushHarbor,
       intersectionIds: [path.startIntersectionId, path.endIntersectionId],
     };
-
     harbors.push(newHarbor);
     state.harborMap.set(newHarbor.id, newHarbor);
     path.harbor = newHarbor;
@@ -913,23 +1192,20 @@ function handleShuffleClick() {
 
 // --- Event Listener Bindings ---
 dom.menuToggle?.addEventListener("click", handleMenuToggleClick);
-dom.terrainButtons.forEach((btn) =>
-  btn.addEventListener("click", handleTerrainButtonClick)
-);
-dom.tokenButtons.forEach((btn) =>
-  btn.addEventListener("click", handleTokenButtonClick)
-);
-dom.harborButtons.forEach((btn) =>
-  btn.addEventListener("click", handleHarborButtonClick)
-);
+dom.terrainButtons.forEach((btn) => btn.addEventListener("click", handleTerrainButtonClick));
+dom.tokenButtons.forEach((btn) => btn.addEventListener("click", handleTokenButtonClick));
+dom.harborButtons.forEach((btn) => btn.addEventListener("click", handleHarborButtonClick));
 dom.canvas?.addEventListener("click", handleCanvasClick);
 dom.orientationSelect?.addEventListener("change", () => scheduleFetch(0));
 dom.scenarioSelect?.addEventListener("change", () => scheduleFetch(0));
 dom.shuffleBtn?.addEventListener("click", handleShuffleClick);
+document.addEventListener("click", handleDocumentClick);
+document.addEventListener("keydown", handleDocumentKeydown);
 
 // ============================================================================
 // INITIALIZATION
 // ============================================================================
+
 if (dom.container) {
   const resizeObserver = new ResizeObserver(() => scheduleFetch(10));
   resizeObserver.observe(dom.container);
