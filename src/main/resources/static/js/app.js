@@ -92,7 +92,15 @@ const dom = {
 // APPLICATION STATE
 // ============================================================================
 
+/**
+ * @typedef {Object} BoardSelection
+ * @property {Object|null} [hexTile]
+ * @property {Object|null} [path]
+ * @property {Object|null} [intersection]
+ * @property {{ id: any, edgeId: any, type: any, intersectionIds: any[] }|null} [harbor]
+ */
 const state = {
+  /** @type {BoardSelection} */
   // Network & Timing
   debounceTimer: null,
   activeController: null,
@@ -956,7 +964,9 @@ async function fetchAndRenderGrid() {
     });
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}`);
+      dom.statusText.textContent = `Error: HTTP ${response.status}`;
+      console.error(`Failed to fetch board: HTTP ${response.status}`);
+      return;
     }
 
     state.boardData = await response.json();
@@ -982,7 +992,7 @@ async function fetchAndRenderGrid() {
 
     renderCanvas();
     const seed = getBoardHexSeed();
-    const seedLabel = seed !== null ? `${seed}` : '';
+    const seedLabel = seed !== null ? `${seed}` : "";
 
     dom.statusText.textContent = `Seed: ${seedLabel} | ${getBoardHexTiles().length} HexTiles, ${getBoardPaths().length} paths (${width}×${height}px)`;
   } catch (err) {
