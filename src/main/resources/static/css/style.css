@@ -1,66 +1,7 @@
-
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-}
-
-:root {
-  /* 3:1 Generic Harbor */
-  --port-generic-bg: #f4ebd9;
-  --port-generic-border: #6b4423;
-  --port-generic-ocean: #1b5e8a;
-  --port-generic-text: #1e242b;
-  --port-generic-accent: #d49b2a;
-
-  /* 2:1 Lumber Harbor */
-  --port-lumber-bg: #2d5a3c;
-  --port-lumber-border: #1a3523;
-  --port-lumber-text: #f4ebd9;
-  --port-lumber-accent: #6ba368;
-
-  /* 2:1 Brick Harbor */
-  --port-brick-bg: #b54b35;
-  --port-brick-border: #6e281b;
-  --port-brick-text: #f4ebd9;
-  --port-brick-accent: #e07a5f;
-
-  /* 2:1 Wool Harbor */
-  --port-wool-bg: #96b86c;
-  --port-wool-border: #4a612c;
-  --port-wool-text: #1e242b;
-  --port-wool-accent: #f9f8f3;
-
-  /* 2:1 Grain Harbor */
-  --port-grain-bg: #e2a832;
-  --port-grain-border: #8a5e0e;
-  --port-grain-text: #1e242b;
-  --port-grain-accent: #f7d47a;
-
-  /* 2:1 Ore Harbor */
-  --port-ore-bg: #64707d;
-  --port-ore-border: #363e47;
-  --port-ore-text: #f4ebd9;
-  --port-ore-accent: #a8b5c2;
-
-  /* inland path */
-  --path-inland: rgba(248, 250, 252, 0.78);
-  --path-inland-hover: #ffffff;
-
-  /* coastal path */
-  --path-coastal: #fb923c;
-  --path-coastal-hover: #fdba74;
-
-  /* sea path */
-  --path-sea: #38bdf8;
-  --path-sea-hover: #7dd3fc;
-
-  /* river path */
-  --path-river: #2563eb;
-  --path-river-hover: #60a5fa;
-
-  /* selected path */
-  --path-selected: #facc15;
 }
 
 body {
@@ -71,8 +12,8 @@ body {
   overflow: hidden;
   padding: 0;
   gap: 0;
-  background: #1e293b;
-  color: #0f172a;
+  background: var(--ui-bg-body);
+  color: var(--ui-text-dark);
 }
 
 /* Mobile top bar (hidden on desktop) */
@@ -88,17 +29,17 @@ aside {
   width: 260px;
   height: 100vh;
   overflow-y: auto;
-  background-color: #1e293b;
-  color: #f8fafc;
+  background-color: var(--ui-bg-sidebar);
+  color: var(--ui-text-light);
   padding: 20px;
-  border-right: 1px solid #334155;
+  border-right: 1px solid var(--ui-border-subtle);
   z-index: 900;
 }
 
 aside h2 {
   font-size: 1.1rem;
   margin-bottom: 16px;
-  color: #38bdf8;
+  color: var(--ui-text-heading);
 }
 
 aside ul {
@@ -107,7 +48,7 @@ aside ul {
 
 aside li {
   padding: 10px 8px;
-  border-bottom: 1px solid #334155;
+  border-bottom: 1px solid var(--ui-border-subtle);
   font-size: 0.95rem;
 }
 
@@ -144,16 +85,16 @@ main p {
     height: 56px;
     flex: 0 0 56px;
     padding: 0 16px;
-    background-color: #0f172a;
-    color: #f8fafc;
-    border-bottom: 1px solid #334155;
+    background-color: var(--ui-bg-header);
+    color: var(--ui-text-light);
+    border-bottom: 1px solid var(--ui-border-subtle);
     z-index: 1000;
   }
 
   .menu-btn {
-    background-color: #1e293b;
-    color: #f8fafc;
-    border: 1px solid #475569;
+    background-color: var(--ui-bg-sidebar);
+    color: var(--ui-text-light);
+    border: 1px solid var(--ui-border-menu-btn);
     padding: 8px 14px;
     border-radius: 6px;
     font-size: 0.95rem;
@@ -161,7 +102,7 @@ main p {
   }
 
   .menu-btn:hover {
-    background-color: #334155;
+    background-color: var(--ui-bg-menu-btn-hover);
   }
 
   /* Aside sits directly under the 56px mobile menu bar */
@@ -173,8 +114,8 @@ main p {
     height: auto;
     max-height: calc(100vh - 56px); /* Scrollable within remaining screen height */
     border-right: none;
-    border-bottom: 2px solid #38bdf8;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+    border-bottom: 2px solid var(--ui-border-accent);
+    box-shadow: 0 10px 15px -3px var(--ui-shadow-drawer);
   }
 
   aside.open {
@@ -197,7 +138,7 @@ main p {
 select, button {
   padding: 5px 10px;
   border-radius: 6px;
-  border: 1px solid #45475a;
+  border: 1px solid var(--ui-border-control);
   font-size: 13px;
 }
 
@@ -205,40 +146,40 @@ button {
   display: flex;
   gap: 10px;
   /*border: 2px solid transparent;*/
-  background: #313244;
-  color: #cdd6f4;
-  border-color: #1d4ed8;
+  background: var(--ui-bg-control);
+  color: var(--ui-text-control);
+  border-color: var(--ui-border-button);
   font-weight: 600;
   cursor: pointer;
 }
 
 button:hover, .terrain-btn:hover, .token-btn:hover, .harbor-btn:hover {
-  background: #45475a;
+  background: var(--ui-bg-control-hover);
 }
 
 button.active, .terrain-btn.active, .token-btn.active, .harbor-btn.active {
-  border-color: #f9e2af;
-  background: #45475a;
+  border-color: var(--ui-border-active);
+  background: var(--ui-bg-control-hover);
 }
 
 #selected-tile-info {
   font-size: 13px;
   font-weight: 600;
-  color: #1e293b;
-  background: #eff6ff;
-  border: 1px solid #bfdbfe;
+  color: var(--ui-text-info);
+  background: var(--ui-bg-info);
+  border: 1px solid var(--ui-border-info);
   padding: 4px 10px;
   border-radius: 6px;
 }
 
 #status-text {
   font-size: 13px;
-  color: #64748b;
+  color: var(--ui-text-muted);
 }
 
 .hint {
   font-size: 12px;
-  color: #a6adc8;
+  color: var(--ui-text-hint);
   margin-top: 6px;
   line-height: 1.4;
 }
@@ -251,7 +192,7 @@ button.active, .terrain-btn.active, .token-btn.active, .harbor-btn.active {
   min-height: 0;
   overflow: hidden;
   border-radius: 0;
-  background: #0ea5e9; /* Ocean water backdrop */
+  background: var(--ui-bg-ocean);
   display: flex;
 }
 
@@ -278,15 +219,16 @@ canvas {
   padding: 7px 10px;
   border: 2px solid transparent;
   border-radius: 6px;
-  background: #313244;
-  color: #cdd6f4;
+  background: var(--ui-bg-control);
+  color: var(--ui-text-control);
   font-weight: 600;
   font-size: 13px;
   cursor: pointer;
   text-align: left;
 }
 
-.swatch {
+/* Terrain button swatches */
+.terrain-swatch {
   width: 14px;
   height: 14px;
   border-radius: 4px;
@@ -294,10 +236,75 @@ canvas {
   flex-shrink: 0;
 }
 
+.terrain-btn[data-terrain="FOREST"] .terrain-swatch {
+  background: var(--terrain-swatch-forest);
+}
+
+.terrain-btn[data-terrain="PASTURE"] .terrain-swatch {
+  background: var(--terrain-swatch-pasture);
+}
+
+.terrain-btn[data-terrain="FIELDS"] .terrain-swatch {
+  background: var(--terrain-swatch-fields);
+}
+
+.terrain-btn[data-terrain="HILLS"] .terrain-swatch {
+  background: var(--terrain-swatch-hills);
+}
+
+.terrain-btn[data-terrain="MOUNTAINS"] .terrain-swatch {
+  background: var(--terrain-swatch-mountains);
+}
+
+.terrain-btn[data-terrain="DESERT"] .terrain-swatch {
+  background: var(--terrain-swatch-desert);
+}
+
+.terrain-btn[data-terrain="SEA"] .terrain-swatch {
+  background: var(--terrain-swatch-sea);
+}
+
+/* Harbor button swatches */
+.harbor-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.harbor-btn[data-harbor="GENERIC"] .harbor-swatch {
+  background: var(--harbor-swatch-generic);
+}
+
+.harbor-btn[data-harbor="WOOD"] .harbor-swatch {
+  background: var(--harbor-swatch-wood);
+}
+
+.harbor-btn[data-harbor="SHEEP"] .harbor-swatch {
+  background: var(--harbor-swatch-sheep);
+}
+
+.harbor-btn[data-harbor="WHEAT"] .harbor-swatch {
+  background: var(--harbor-swatch-wheat);
+}
+
+.harbor-btn[data-harbor="BRICK"] .harbor-swatch {
+  background: var(--harbor-swatch-brick);
+}
+
+.harbor-btn[data-harbor="ORE"] .harbor-swatch {
+  background: var(--harbor-swatch-ore);
+}
+
+.harbor-btn[data-harbor="NONE"] .harbor-swatch {
+  background: var(--harbor-swatch-none);
+}
+
 .terrain-grid, .harbor-grid {
   display: flex;
   flex-direction: column;
-  gap: 2px; /* Vertical space between stacked buttons */
+  gap: 2px;
 }
 
 .token-grid {
@@ -310,8 +317,8 @@ canvas {
   padding: 8px 4px;
   border: 2px solid transparent;
   border-radius: 6px;
-  background: #313244;
-  color: #cdd6f4;
+  background: var(--ui-bg-control);
+  color: var(--ui-text-control);
   font-weight: 600;
   font-size: 13px;
   cursor: pointer;
@@ -319,12 +326,10 @@ canvas {
 }
 
 .token-btn.high-prob {
-  color: #f38ba8;
+  color: var(--ui-text-high-prob);
 }
 
 .token-btn.wide {
   grid-column: span 2;
   font-weight: 600;
 }
-
-
