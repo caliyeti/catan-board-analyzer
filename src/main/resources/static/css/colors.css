@@ -1,0 +1,184 @@
+/* ============================================================================
+ * SINGLE SOURCE OF TRUTH FOR ALL COLORS (HTML, CSS UI, JS Canvas)
+ * ============================================================================ */
+
+:root {
+  /* --------------------------------------------------------------------------
+   * UI & Layout Colors
+   * -------------------------------------------------------------------------- */
+  --ui-bg-body: #1e293b;
+  --ui-bg-header: #0f172a;
+  --ui-bg-sidebar: #1e293b;
+  --ui-bg-control: #313244;
+  --ui-bg-control-hover: #45475a;
+  --ui-bg-menu-btn-hover: #334155;
+  --ui-bg-info: #eff6ff;
+  --ui-bg-ocean: #0ea5e9;
+
+  --ui-text-dark: #0f172a;
+  --ui-text-light: #f8fafc;
+  --ui-text-heading: #38bdf8;
+  --ui-text-control: #cdd6f4;
+  --ui-text-info: #1e293b;
+  --ui-text-muted: #64748b;
+  --ui-text-hint: #a6adc8;
+  --ui-text-high-prob: #f38ba8;
+
+  --ui-border-subtle: #334155;
+  --ui-border-menu-btn: #475569;
+  --ui-border-accent: #38bdf8;
+  --ui-border-control: #45475a;
+  --ui-border-button: #1d4ed8;
+  --ui-border-active: #f9e2af;
+  --ui-border-info: #bfdbfe;
+
+  --ui-shadow-drawer: rgba(0, 0, 0, 0.3);
+
+  /* --------------------------------------------------------------------------
+   * Terrain Colors (Hex Tiles & Terrain Palette Swatches)
+   * -------------------------------------------------------------------------- */
+  --terrain-forest-fill: #2d6a4f;
+  --terrain-forest-text: #f8fafc;
+
+  --terrain-pasture-fill: #80b918;
+  --terrain-pasture-text: #1a2e05;
+
+  --terrain-fields-fill: #f4d35e;
+  --terrain-fields-text: #3b2f0b;
+
+  --terrain-hills-fill: #c8553d;
+  --terrain-hills-text: #fff8f5;
+
+  --terrain-mountains-fill: #6c757d;
+  --terrain-mountains-text: #f8fafc;
+
+  --terrain-desert-fill: #e9d8a6;
+  --terrain-desert-text: #3d311c;
+
+  --terrain-sea-fill: #0284c7;
+  --terrain-sea-text: #f0f9ff;
+
+  --terrain-default-fill: #cbd5e1;
+
+  /* --------------------------------------------------------------------------
+   * Harbor Colors (Canvas Harbors & Harbor Palette Swatches)
+   * -------------------------------------------------------------------------- */
+  --harbor-generic-fill: #f4ebd9;
+  --harbor-generic-text: #0f172a;
+
+  --harbor-wood-fill: var(--terrain-forest-fill);
+  --harbor-wood-text: #ffffff;
+
+  --harbor-sheep-fill: var(--terrain-pasture-fill);
+  --harbor-sheep-text: #0f172a;
+
+  --harbor-wheat-fill: var(--terrain-fields-fill);
+  --harbor-wheat-text: #0f172a;
+
+  --harbor-brick-fill: var(--terrain-hills-fill);
+  --harbor-brick-text: #ffffff;
+
+  --harbor-ore-fill: var(--terrain-mountains-fill);
+  --harbor-ore-text: #ffffff;
+
+  --harbor-none-fill: var(--terrain-desert-fill);
+
+  /* --------------------------------------------------------------------------
+   * Terrain Button Swatch Colors
+   * -------------------------------------------------------------------------- */
+  --terrain-swatch-forest: var(--terrain-forest-fill);
+  --terrain-swatch-pasture: var(--terrain-pasture-fill);
+  --terrain-swatch-fields: var(--terrain-fields-fill);
+  --terrain-swatch-hills: var(--terrain-hills-fill);
+  --terrain-swatch-mountains: var(--terrain-mountains-fill);
+  --terrain-swatch-desert: var(--terrain-desert-fill);
+  --terrain-swatch-sea: var(--terrain-sea-fill);
+
+  /* --------------------------------------------------------------------------
+   * Harbor Button Swatch Colors
+   * -------------------------------------------------------------------------- */
+  --harbor-swatch-generic: var(--harbor-generic-fill);
+  --harbor-swatch-wood: var(--harbor-wood-fill);
+  --harbor-swatch-sheep: var(--harbor-sheep-fill);
+  --harbor-swatch-wheat: var(--harbor-wheat-fill);
+  --harbor-swatch-brick: var(--harbor-brick-fill);
+  --harbor-swatch-ore: var(--harbor-ore-fill);
+  --harbor-swatch-none: var(--harbor-none-fill);
+
+  /* --------------------------------------------------------------------------
+   * Detailed Port Theme Tokens
+   * -------------------------------------------------------------------------- */
+  /* 3:1 Generic Harbor */
+  --port-generic-bg: var(--harbor-generic-fill);
+  --port-generic-border: #6b4423;
+  --port-generic-ocean: #1b5e8a;
+  --port-generic-text: #1e242b;
+  --port-generic-accent: #d49b2a;
+
+  /* 2:1 Lumber Harbor */
+  --port-lumber-bg: #2d5a3c;
+  --port-lumber-border: #1a3523;
+  --port-lumber-text: #f4ebd9;
+  --port-lumber-accent: #6ba368;
+
+  /* 2:1 Brick Harbor */
+  --port-brick-bg: #b54b35;
+  --port-brick-border: #6e281b;
+  --port-brick-text: #f4ebd9;
+  --port-brick-accent: #e07a5f;
+
+  /* 2:1 Wool Harbor */
+  --port-wool-bg: #96b86c;
+  --port-wool-border: #4a612c;
+  --port-wool-text: #1e242b;
+  --port-wool-accent: #f9f8f3;
+
+  /* 2:1 Grain Harbor */
+  --port-grain-bg: #e2a832;
+  --port-grain-border: #8a5e0e;
+  --port-grain-text: #1e242b;
+  --port-grain-accent: #f7d47a;
+
+  /* 2:1 Ore Harbor */
+  --port-ore-bg: #64707d;
+  --port-ore-border: #363e47;
+  --port-ore-text: #f4ebd9;
+  --port-ore-accent: #a8b5c2;
+
+  /* --------------------------------------------------------------------------
+   * Path Colors
+   * -------------------------------------------------------------------------- */
+  --path-inland: rgba(248, 250, 252, 0.78);
+  --path-inland-hover: #ffffff;
+
+  --path-coastal: #fb923c;
+  --path-coastal-hover: #fdba74;
+
+  --path-sea: #38bdf8;
+  --path-sea-hover: #7dd3fc;
+
+  --path-river: #2563eb;
+  --path-river-hover: #60a5fa;
+
+  --path-selected: #facc15;
+
+  /* --------------------------------------------------------------------------
+   * Board Canvas Accents (Tokens, Intersections, Borders, Selection)
+   * -------------------------------------------------------------------------- */
+  --board-selection-stroke: #fef08a;
+  --board-stroke-dark: #1e293b;
+
+  --hex-label-text: rgba(255, 255, 255, 0.92);
+
+  --token-chit-fill: #fffbeb;
+  --token-chit-stroke: #78350f;
+  --token-text-normal: #1e293b;
+  --token-text-high-prob: #dc2626;
+
+  --intersection-fill: rgba(248, 250, 252, 0.55);
+  --intersection-selected-fill: var(--board-selection-stroke);
+  --intersection-selected-stroke: var(--board-stroke-dark);
+
+  --harbor-stroke: var(--board-stroke-dark);
+  --harbor-selected-stroke: var(--board-selection-stroke);
+}

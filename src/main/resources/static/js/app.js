@@ -3,61 +3,161 @@
 // ============================================================================
 const PADDING = 24;
 
-const TERRAIN_STYLES = {
-  FOREST: { fill: "#2d6a4f", text: "#f8fafc", label: "Forest" },
-  PASTURE: { fill: "#80b918", text: "#1a2e05", label: "Pasture" },
-  FIELDS: { fill: "#f4d35e", text: "#3b2f0b", label: "Fields" },
-  HILLS: { fill: "#c8553d", text: "#fff8f5", label: "Hills" },
-  MOUNTAINS: { fill: "#6c757d", text: "#f8fafc", label: "Mountains" },
-  DESERT: { fill: "#e9d8a6", text: "#3d311c", label: "Desert" },
-  SEA: { fill: "#0284c7", text: "#f0f9ff", label: "Sea" },
-};
-
-const HARBOR_STYLES = {
-  GENERIC: { ratio: "3:1", fill: "#f8fafc", text: "#0f172a", label: "?" },
-  WOOD: { ratio: "2:1", fill: "#2d6a4f", text: "#ffffff", label: "Wood" },
-  SHEEP: { ratio: "2:1", fill: "#80b918", text: "#0f172a", label: "Sheep" },
-  WHEAT: { ratio: "2:1", fill: "#f4d35e", text: "#0f172a", label: "Wheat" },
-  BRICK: { ratio: "2:1", fill: "#c8553d", text: "#ffffff", label: "Brick" },
-  ORE: { ratio: "2:1", fill: "#6c757d", text: "#ffffff", label: "Ore" },
-};
-
-function getPathStylesFromCss() {
+function createCssColorReader() {
   const styles = getComputedStyle(document.documentElement);
-  const read = (varName, fallback) =>
-    styles.getPropertyValue(varName).trim() || fallback;
+  return (varName) => {
+    const value = styles.getPropertyValue(varName).trim();
+    if (!value) {
+      console.warn(`Missing CSS color variable: ${varName}`);
+    }
+    return value;
+  };
+}
 
-  const selected = read("--path-selected", "#facc15");
+function getTerrainStylesFromCss(read) {
+  return {
+    FOREST: {
+      fill: read("--terrain-forest-fill"),
+      text: read("--terrain-forest-text"),
+      label: "Forest",
+    },
+    PASTURE: {
+      fill: read("--terrain-pasture-fill"),
+      text: read("--terrain-pasture-text"),
+      label: "Pasture",
+    },
+    FIELDS: {
+      fill: read("--terrain-fields-fill"),
+      text: read("--terrain-fields-text"),
+      label: "Fields",
+    },
+    HILLS: {
+      fill: read("--terrain-hills-fill"),
+      text: read("--terrain-hills-text"),
+      label: "Hills",
+    },
+    MOUNTAINS: {
+      fill: read("--terrain-mountains-fill"),
+      text: read("--terrain-mountains-text"),
+      label: "Mountains",
+    },
+    DESERT: {
+      fill: read("--terrain-desert-fill"),
+      text: read("--terrain-desert-text"),
+      label: "Desert",
+    },
+    SEA: {
+      fill: read("--terrain-sea-fill"),
+      text: read("--terrain-sea-text"),
+      label: "Sea",
+    },
+  };
+}
+
+function getHarborStylesFromCss(read) {
+  return {
+    GENERIC: {
+      ratio: "3:1",
+      fill: read("--harbor-generic-fill"),
+      text: read("--harbor-generic-text"),
+      label: "?",
+    },
+    WOOD: {
+      ratio: "2:1",
+      fill: read("--harbor-wood-fill"),
+      text: read("--harbor-wood-text"),
+      label: "Wood",
+    },
+    SHEEP: {
+      ratio: "2:1",
+      fill: read("--harbor-sheep-fill"),
+      text: read("--harbor-sheep-text"),
+      label: "Sheep",
+    },
+    WHEAT: {
+      ratio: "2:1",
+      fill: read("--harbor-wheat-fill"),
+      text: read("--harbor-wheat-text"),
+      label: "Wheat",
+    },
+    BRICK: {
+      ratio: "2:1",
+      fill: read("--harbor-brick-fill"),
+      text: read("--harbor-brick-text"),
+      label: "Brick",
+    },
+    ORE: {
+      ratio: "2:1",
+      fill: read("--harbor-ore-fill"),
+      text: read("--harbor-ore-text"),
+      label: "Ore",
+    },
+  };
+}
+
+function getPathStylesFromCss(read) {
+  const selected = read("--path-selected");
 
   return {
     INLAND: {
-      stroke: read("--path-inland", "rgba(248, 250, 252, 0.78)"),
-      hover: read("--path-inland-hover", "#ffffff"),
+      stroke: read("--path-inland"),
+      hover: read("--path-inland-hover"),
       selected,
       widthFactor: 0.045,
     },
     COASTAL: {
-      stroke: read("--path-coastal", "#fb923c"),
-      hover: read("--path-coastal-hover", "#fdba74"),
+      stroke: read("--path-coastal"),
+      hover: read("--path-coastal-hover"),
       selected,
       widthFactor: 0.06,
     },
     SEA: {
-      stroke: read("--path-sea", "#38bdf8"),
-      hover: read("--path-sea-hover", "#7dd3fc"),
+      stroke: read("--path-sea"),
+      hover: read("--path-sea-hover"),
       selected,
       widthFactor: 0.05,
     },
     RIVER: {
-      stroke: read("--path-river", "#2563eb"),
-      hover: read("--path-river-hover", "#60a5fa"),
+      stroke: read("--path-river"),
+      hover: read("--path-river-hover"),
       selected,
       widthFactor: 0.09,
     },
   };
 }
 
-const PATH_STYLES = getPathStylesFromCss();
+function getBoardColorsFromCss(read) {
+  return {
+    terrainDefaultFill: read("--terrain-default-fill"),
+    hexSelectedStroke: read("--board-selection-stroke"),
+    hexLabelText: read("--hex-label-text"),
+    tokenChitFill: read("--token-chit-fill"),
+    tokenChitStroke: read("--token-chit-stroke"),
+    tokenTextNormal: read("--token-text-normal"),
+    tokenTextHighProb: read("--token-text-high-prob"),
+    intersectionFill: read("--intersection-fill"),
+    intersectionSelectedFill: read("--intersection-selected-fill"),
+    intersectionSelectedStroke: read("--intersection-selected-stroke"),
+    harborStroke: read("--harbor-stroke"),
+    harborSelectedStroke: read("--harbor-selected-stroke"),
+  };
+}
+
+function loadThemeFromCss() {
+  const read = createCssColorReader();
+  return {
+    terrains: getTerrainStylesFromCss(read),
+    harbors: getHarborStylesFromCss(read),
+    paths: getPathStylesFromCss(read),
+    board: getBoardColorsFromCss(read),
+  };
+}
+
+const THEME = loadThemeFromCss();
+const TERRAIN_STYLES = THEME.terrains;
+const HARBOR_STYLES = THEME.harbors;
+const PATH_STYLES = THEME.paths;
+const BOARD_COLORS = THEME.board;
 
 // ============================================================================
 // DOM ELEMENTS
@@ -377,6 +477,7 @@ function findClickedHarbor(px, py) {
   }
   return null;
 }
+
 function findClickedIntersection(px, py, threshold = 10) {
   let closest = null;
   let minDist = threshold;
@@ -490,7 +591,7 @@ function drawSingleHexTile(hexTile, radius, isSelected) {
   if (vertices.length < 3) return;
 
   const style = TERRAIN_STYLES[hexTile.terrain] || {
-    fill: "#cbd5e1",
+    fill: BOARD_COLORS.terrainDefaultFill,
     label: hexTile.terrain,
   };
 
@@ -511,7 +612,7 @@ function drawSingleHexTile(hexTile, radius, isSelected) {
 
   if (isSelected) {
     ctx.lineWidth = Math.max(3, radius * 0.1);
-    ctx.strokeStyle = "#fef08a";
+    ctx.strokeStyle = BOARD_COLORS.hexSelectedStroke;
     ctx.stroke();
   }
 
@@ -526,14 +627,16 @@ function drawSingleHexTile(hexTile, radius, isSelected) {
       0,
       Math.PI * 2
     );
-    ctx.fillStyle = "#fffbeb";
+    ctx.fillStyle = BOARD_COLORS.tokenChitFill;
     ctx.fill();
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = "#78350f";
+    ctx.strokeStyle = BOARD_COLORS.tokenChitStroke;
     ctx.stroke();
 
     const isHighProbability = hexTile.numberToken === 6 || hexTile.numberToken === 8;
-    ctx.fillStyle = isHighProbability ? "#dc2626" : "#1e293b";
+    ctx.fillStyle = isHighProbability
+      ? BOARD_COLORS.tokenTextHighProb
+      : BOARD_COLORS.tokenTextNormal;
     ctx.font = `bold ${Math.max(10, Math.round(radius * 0.34))}px system-ui, sans-serif`;
     ctx.fillText(
       String(hexTile.numberToken),
@@ -543,7 +646,7 @@ function drawSingleHexTile(hexTile, radius, isSelected) {
   }
 
   // 3. Terrain label
-  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.fillStyle = BOARD_COLORS.hexLabelText;
   ctx.font = `bold ${Math.max(8, Math.round(radius * 0.19))}px system-ui, sans-serif`;
   ctx.fillText(
     style.label.toUpperCase(),
@@ -595,13 +698,13 @@ function drawSingleIntersection(intersection, radius, isSelected) {
   ctx.arc(intersection.x, intersection.y, markerRadius, 0, Math.PI * 2);
 
   if (isSelected) {
-    ctx.fillStyle = "#fef08a";
+    ctx.fillStyle = BOARD_COLORS.intersectionSelectedFill;
     ctx.fill();
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = "#1e293b";
+    ctx.strokeStyle = BOARD_COLORS.intersectionSelectedStroke;
     ctx.stroke();
   } else {
-    ctx.fillStyle = "rgba(248, 250, 252, 0.55)";
+    ctx.fillStyle = BOARD_COLORS.intersectionFill;
     ctx.fill();
   }
 
@@ -656,7 +759,9 @@ function drawSingleHarbor(harbor, radius, isSelected) {
   ctx.fillStyle = style.fill;
   ctx.fill();
   ctx.lineWidth = isSelected ? 3 : 1.75;
-  ctx.strokeStyle = isSelected ? "#fef08a" : "#1e293b";
+  ctx.strokeStyle = isSelected
+    ? BOARD_COLORS.harborSelectedStroke
+    : BOARD_COLORS.harborStroke;
   ctx.stroke();
 
   const ratioText = style.ratio;
