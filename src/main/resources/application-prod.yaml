@@ -1,3 +1,11 @@
+spring:
+  thymeleaf:
+    cache: true
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-store: false
 springdoc:
   swagger-ui:
     enabled: false
