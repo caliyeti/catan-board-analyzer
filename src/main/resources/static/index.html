@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Catan Board Analyzer</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+  <!-- Mobile Top Menu Bar -->
+  <header id="mobile-header" class="mobile-header">
+    <strong>Catan Board Analyzer</strong>
+    <button id="menu-toggle" class="menu-btn" aria-expanded="false" aria-controls="sidebar">
+      ☰ Menu
+    </button>
+  </header>
+  <!-- Sidebar / Mobile Dropdown -->
+  <aside id="sidebar">
+    <h2>Catan Properties</h2>
+    <div class="control-group">
+      <label for="orientation-select"><strong>Orientation:</strong></label>
+      <select id="orientation-select">
+        <option value="pointy" selected>Pointy-Top</option>
+        <option value="flat">Flat-Top</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <!-- TODO: Update the width of the dropdown -->
+      <!-- TODO: Update the select to searchable select with sticky selected at the top -->
+      <!-- TODO: Update the scenario-group-label background to be same as option-scenario-item -->
+      <!-- TODO: Update the color/style schema to that of scenario-group-label -->
+      <!-- TODO: When clicked on sticky-scenario-group-label, select it and collapse the dropdown -->
+      <label for="scenario-select"><strong>Scenario:</strong></label>
+      <select id="scenario-select">
+        <option value="catan-3-4" selected>Catan (3-4 P)</option>
+        <option value="catan-5-6">Catan (5-6 P)</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <button id="shuffle-btn" type="button">Shuffle Board</button>
+    </div>
+    <div class="control-group">
+      <span id="selected-tile-info">Click a Harbor, Intersection, Path, HexTile to inspect or edit</span>
+    </div>
+    <div class="control-group">
+      <span id="status-text">Loading...</span>
+    </div>
+    <!-- TODO: Change the swatch style from rectangle to hex -->
+    <h3>Change Terrain</h3>
+    <div class="terrain-grid">
+      <button class="terrain-btn" data-terrain="FOREST">
+        <span class="swatch" style="background: #2d6a4f;"></span>
+        Forest (Wood)
+      </button>
+      <button class="terrain-btn" data-terrain="PASTURE">
+        <span class="swatch" style="background: #80b918;"></span>
+        Pasture (Sheep)
+      </button>
+      <button class="terrain-btn" data-terrain="FIELDS">
+        <span class="swatch" style="background: #f4d35e;"></span>
+        Fields (Wheat)
+      </button>
+      <button class="terrain-btn" data-terrain="HILLS">
+        <span class="swatch" style="background: #bc4749;"></span>
+        Hills (Brick)
+      </button>
+      <button class="terrain-btn" data-terrain="MOUNTAINS">
+        <span class="swatch" style="background: #6c757d;"></span>
+        Mountains (Ore)
+      </button>
+      <button class="terrain-btn" data-terrain="DESERT">
+        <span class="swatch" style="background: #e9c46a;"></span>
+        Desert
+      </button>
+    </div>
+    <!-- TODO: Change the name from token to Number discs   -->
+    <!-- TODO: Change the number discs to circle -->
+    <h3>Change Token</h3>
+    <div class="token-grid">
+      <button class="token-btn wide" data-token="clear">Remove</button>
+      <button class="token-btn" data-token="2">2</button>
+      <button class="token-btn" data-token="3">3</button>
+      <button class="token-btn" data-token="4">4</button>
+      <button class="token-btn" data-token="5">5</button>
+      <button class="token-btn high-prob" data-token="6">6</button>
+      <button class="token-btn high-prob" data-token="8">8</button>
+      <button class="token-btn" data-token="9">9</button>
+      <button class="token-btn" data-token="10">10</button>
+      <button class="token-btn" data-token="11">11</button>
+      <button class="token-btn" data-token="12">12</button>
+    </div>
+
+    <!-- TODO Change the swatch style from rectangle to that of port -->
+    <h3>Change Harbor</h3>
+    <div class="harbor-grid">
+      <button class="harbor-btn" data-harbor="GENERIC">
+        <span class="swatch" style="background: #f4ebd9;"></span>
+        Generic (?) 3:1
+      </button>
+      <button class="harbor-btn" data-harbor="WOOD">
+        <span class="swatch" style="background: #2d6a4f;"></span>
+        Forest (Wood) 2:1
+      </button>
+      <button class="harbor-btn" data-harbor="SHEEP">
+        <span class="swatch" style="background: #80b918;"></span>
+        Pasture (Sheep) 2:1
+      </button>
+      <button class="harbor-btn" data-harbor="WHEAT">
+        <span class="swatch" style="background: #f4d35e;"></span>
+        Fields (Wheat) 2:1
+      </button>
+      <button class="harbor-btn" data-harbor="BRICK">
+        <span class="swatch" style="background: #bc4749;"></span>
+        Hills (Brick) 2:1
+      </button>
+      <button class="harbor-btn" data-harbor="ORE">
+        <span class="swatch" style="background: #6c757d;"></span>
+        Mountains (Ore) 2:1
+      </button>
+      <button class="harbor-btn" data-harbor="NONE">
+        <span class="swatch" style="background: #e9c46a;"></span>
+        Remove
+      </button>
+    </div>
+  </aside>
+  <!-- Main Content -->
+  <main>
+    <div id="canvas-container">
+      <!-- Resizable Canvas Container -->
+      <!-- TODO: Make each hex, intersection, path and harbor selectable, clickable, hoverable -->
+      <div id="canvas-wrapper" class="canvas-wrapper">
+        <canvas id="board"></canvas>
+      </div>
+    </div>
+  </main>
+  <script src="js/app.js"></script>
+</body>
+
+</html>

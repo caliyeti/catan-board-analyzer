@@ -1,0 +1,71 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '4.2.1'
+	id 'io.spring.dependency-management' version '1.1.7'
+	id 'org.springdoc.openapi-gradle-plugin' version '1.9.0'
+}
+
+group = 'com.caliyeti'
+version = '0.0.1-SNAPSHOT'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
+
+	developmentOnly 'org.springframework.boot:spring-boot-devtools'
+
+	testImplementation 'org.springframework.boot:spring-boot-starter-thymeleaf-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+}
+tasks.register('todoReport') {
+	group = 'reporting'
+	description = 'Scans src/ for TODO and FIXME comments and writes a Markdown report.'
+
+	doLast {
+		def reportFile = layout.buildDirectory.file('reports/todo-report.md').get().asFile
+		reportFile.parentFile.mkdirs()
+
+		def lines = ['# Project TODO Report', '']
+		def pattern = ~/(?i)\b(TODO|FIXME)\b[:\s-]*(.*)/
+
+		fileTree('src') {
+			include '**/*.java', '**/*.html', '**/*.css', '**/*.js'
+		}.each { File f ->
+			def relPath = project.relativePath(f)
+			f.readLines('UTF-8').eachWithIndex { line, idx ->
+				def matcher = (line =~ pattern)
+				if (matcher.find()) {
+					def tag = matcher.group(1).toUpperCase()
+					def text = matcher.group(2).replaceAll(/-->|\*\/$/, '').trim()
+					lines << "- **[${tag}]** `${relPath}:${idx + 1}` — ${text}"
+				}
+			}
+		}
+
+		reportFile.text = lines.size() > 2 ? lines.join('\n') : '# Project TODO Report\n\nNo TODOs found.'
+		println "TODO report written to: ${reportFile.absolutePath}"
+	}
+}
+
+openApi {
+	apiDocsUrl.set("http://localhost:8080/v3/api-docs")
+	outputDir.set(layout.buildDirectory.dir("docs"))
+	outputFileName.set("openapi.json")
+}

@@ -1,0 +1,17 @@
+spring:
+  thymeleaf:
+    cache: false
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-store: true
+  devtools:
+    restart:
+      # Optional: keep false if you only want JVM Hot Code Replace for Java edits
+      enabled: false
+springdoc:
+  swagger-ui:
+    enabled: true
+  api-docs:
+    enabled: true
