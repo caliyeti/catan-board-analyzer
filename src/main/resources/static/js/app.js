@@ -1,0 +1,936 @@
+// ============================================================================
+// CONSTANTS & CONFIGURATION
+// ============================================================================
+const PADDING = 24;
+
+const TERRAIN_STYLES = {
+  FOREST: { fill: "#2d6a4f", text: "#f8fafc", label: "Forest" },
+  PASTURE: { fill: "#80b918", text: "#1a2e05", label: "Pasture" },
+  FIELDS: { fill: "#f4d35e", text: "#3b2f0b", label: "Fields" },
+  HILLS: { fill: "#c8553d", text: "#fff8f5", label: "Hills" },
+  MOUNTAINS: { fill: "#6c757d", text: "#f8fafc", label: "Mountains" },
+  DESERT: { fill: "#e9d8a6", text: "#3d311c", label: "Desert" },
+  SEA: { fill: "#0284c7", text: "#f0f9ff", label: "Sea" },
+};
+
+const HARBOR_STYLES = {
+  GENERIC: { ratio: "3:1", fill: "#f8fafc", text: "#0f172a", label: "?" },
+  WOOD: { ratio: "2:1", fill: "#2d6a4f", text: "#ffffff", label: "Wood" },
+  SHEEP: { ratio: "2:1", fill: "#80b918", text: "#0f172a", label: "Sheep" },
+  WHEAT: { ratio: "2:1", fill: "#f4d35e", text: "#0f172a", label: "Wheat" },
+  BRICK: { ratio: "2:1", fill: "#c8553d", text: "#ffffff", label: "Brick" },
+  ORE: { ratio: "2:1", fill: "#6c757d", text: "#ffffff", label: "Ore" },
+};
+
+function getPathStylesFromCss() {
+  const styles = getComputedStyle(document.documentElement);
+  const read = (varName, fallback) =>
+    styles.getPropertyValue(varName).trim() || fallback;
+
+  const selected = read("--path-selected", "#facc15");
+
+  return {
+    INLAND: {
+      stroke: read("--path-inland", "rgba(248, 250, 252, 0.78)"),
+      hover: read("--path-inland-hover", "#ffffff"),
+      selected,
+      widthFactor: 0.045,
+    },
+    COASTAL: {
+      stroke: read("--path-coastal", "#fb923c"),
+      hover: read("--path-coastal-hover", "#fdba74"),
+      selected,
+      widthFactor: 0.06,
+    },
+    SEA: {
+      stroke: read("--path-sea", "#38bdf8"),
+      hover: read("--path-sea-hover", "#7dd3fc"),
+      selected,
+      widthFactor: 0.05,
+    },
+    RIVER: {
+      stroke: read("--path-river", "#2563eb"),
+      hover: read("--path-river-hover", "#60a5fa"),
+      selected,
+      widthFactor: 0.09,
+    },
+  };
+}
+
+const PATH_STYLES = getPathStylesFromCss();
+
+// ============================================================================
+// DOM ELEMENTS
+// ============================================================================
+const canvas = document.getElementById("board");
+const dom = {
+  // Layout & Navigation
+  menuToggle: document.getElementById("menu-toggle"),
+  sidebar: document.getElementById("sidebar"),
+
+  // Canvas & Context
+  container: document.getElementById("canvas-container"),
+  canvas,
+  ctx: canvas?.getContext("2d"),
+
+  // Board Controls & Status
+  orientationSelect: document.getElementById("orientation-select"),
+  scenarioSelect: document.getElementById("scenario-select"),
+  shuffleBtn: document.getElementById("shuffle-btn"),
+  selectedHexTileInfo: document.getElementById("selected-tile-info"),
+  statusText: document.getElementById("status-text"),
+
+  // Tool Palettes
+  terrainButtons: document.querySelectorAll(".terrain-btn"),
+  tokenButtons: document.querySelectorAll(".token-btn"),
+  harborButtons: document.querySelectorAll(".harbor-btn"),
+};
+
+// ============================================================================
+// APPLICATION STATE
+// ============================================================================
+const state = {
+  // Network & Timing
+  debounceTimer: null,
+  activeController: null,
+
+  // Board Data & Fast Lookups
+  boardData: null,
+  hexTileMap: new Map(),
+  intersectionMap: new Map(),
+  pathMap: new Map(),
+  harborMap: new Map(),
+  seed: Date.now(),
+
+  // Viewport
+  cssSize: { width: 0, height: 0 },
+
+  // Active Selections
+  selectedHexTileId: null,
+  selectedIntersectionId: null,
+  selectedPathId: null,
+  selectedHarborId: null,
+
+  // Active Editor Brushes
+  brushTerrain: null,
+  brushToken: null,
+  brushHarbor: null,
+};
+
+function clearSelection() {
+  state.selectedHexTileId = null;
+  state.selectedIntersectionId = null;
+  state.selectedPathId = null;
+  state.selectedHarborId = null;
+}
+
+// ============================================================================
+// DATA & STATE HELPERS
+// ============================================================================
+
+function getBoardHexSeed() {
+  return state.boardData?.seed ?? null;
+}
+
+function getBoardHexTiles() {
+  if (!state.boardData) return [];
+  return state.boardData.hexTiles || state.boardData.hexTiles || [];
+}
+
+function getBoardIntersections() {
+  return Array.isArray(state.boardData?.intersections) ? state.boardData.intersections : [];
+}
+
+function getBoardPaths() {
+  return Array.isArray(state.boardData?.paths) ? state.boardData.paths : [];
+}
+
+function getBoardHarbors() {
+  return Array.isArray(state.boardData?.harbors) ? state.boardData.harbors : [];
+}
+
+function rebuildLookupMaps() {
+  state.hexTileMap = new Map(getBoardHexTiles().map((t) => [t.id, t]));
+  state.intersectionMap = new Map(getBoardIntersections().map((i) => [i.id, i]));
+  state.pathMap = new Map(getBoardPaths().map((p) => [p.id, p]));
+  state.harborMap = new Map(getBoardHarbors().map((h) => [h.id, h]));
+}
+
+function geHexVertices(hexTile) {
+  return (hexTile.intersectionIds || [])
+    .map((id) => state.intersectionMap.get(id))
+    .filter(Boolean);
+}
+
+function getPathEndpoints(path) {
+  const start = state.intersectionMap.get(path.startIntersectionId);
+  const end = state.intersectionMap.get(path.endIntersectionId);
+  if (!start || !end) return null;
+  return { start, end };
+}
+
+function removeHarbor(harborId) {
+  if (!Array.isArray(state.boardData?.harbors)) return;
+  const idx = state.boardData.harbors.findIndex((h) => h.id === harborId);
+  if (idx === -1) return;
+
+  const [removed] = state.boardData.harbors.splice(idx, 1);
+  state.harborMap.delete(harborId);
+
+  const linkedPath = state.pathMap.get(removed.edgeId);
+  if (linkedPath) {
+    linkedPath.harbor = null;
+  }
+}
+
+function getSelectedHexTile() {
+  return state.selectedHexTileId !== null
+    ? state.hexTileMap.get(state.selectedHexTileId) || null
+    : null;
+}
+
+function getSelectedPath() {
+  return state.selectedPathId !== null
+      ? state.pathMap.get(state.selectedPathId) || null
+      : null;
+}
+
+function getSelectedIntersection() {
+  return state.selectedIntersectionId !== null
+      ? state.intersectionMap.get(state.selectedIntersectionId) || null
+      : null;
+}
+
+function getSelectedHarbor() {
+  return state.selectedHarborId !== null
+    ? state.harborMap.get(state.selectedHarborId) || null
+    : null;
+}
+
+
+
+// ============================================================================
+// GEOMETRY & HIT-TESTING
+// foreground first, background last
+// Harbor → Intersection → Path → HexTile
+// ============================================================================
+function calculateAutoRadius(width, height, orientation, scenario) {
+  const availW = Math.max(100, width - PADDING * 2);
+  const availH = Math.max(100, height - PADDING * 2);
+
+  const isLargeBoard = scenario === "catan-5-6" || Number(scenario) === 30;
+  const majorSpan = (isLargeBoard ? 6 : 5) + 1.2;
+  const minorMultiplier = (isLargeBoard ? 11 : 8) + 1.5;
+  const sqrt3 = Math.sqrt(3);
+
+  const [rByWidth, rByHeight] =
+    orientation === "flat"
+      ? [availW / minorMultiplier, availH / (majorSpan * sqrt3)]
+      : [availW / (majorSpan * sqrt3), availH / minorMultiplier];
+
+  return Math.max(10, Math.min(rByWidth, rByHeight));
+}
+
+function isPointInPolygon(px, py, vertices) {
+  let inside = false;
+  for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
+    const xi = vertices[i].x;
+    const yi = vertices[i].y;
+    const xj = vertices[j].x;
+    const yj = vertices[j].y;
+
+    const intersect =
+      yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
+
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(px - x1, py - y1);
+
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function findClickedHexTile(px, py) {
+  return (
+      getBoardHexTiles().find((hexTile) =>
+          isPointInPolygon(px, py, geHexVertices(hexTile))
+      ) || null
+  );
+}
+
+function findClickedHarbor(px, py) {
+  return (
+    getBoardHarbors().find((h) => {
+      if (h._screenX === undefined) return false;
+      return Math.hypot(px - h._screenX, py - h._screenY) <= h._screenR * 1.15;
+    }) || null
+  );
+}
+
+function findClickedIntersection(px, py, threshold = 10) {
+  let closest = null;
+  let minDist = threshold;
+
+  for (const intersection of getBoardIntersections()) {
+    const dist = Math.hypot(px - intersection.x, py - intersection.y);
+    if (dist < minDist) {
+      minDist = dist;
+      closest = intersection;
+    }
+  }
+  return closest;
+}
+
+function findClickedPath(px, py, threshold = 9) {
+  let closest = null;
+  let minDist = threshold;
+
+  for (const path of getBoardPaths()) {
+    const endpoints = getPathEndpoints(path);
+    if (!endpoints) continue;
+
+    const dist = pointToSegmentDistance(
+      px,
+      py,
+      endpoints.start.x,
+      endpoints.start.y,
+      endpoints.end.x,
+      endpoints.end.y
+    );
+    if (dist < minDist) {
+      minDist = dist;
+      closest = path;
+    }
+  }
+  return closest;
+}
+
+// ============================================================================
+// RENDERING & UI UPDATES
+// background first, foreground last
+// HexTile → Path → Intersection → Harbor
+// ============================================================================
+function renderCanvas() {
+  const { canvas, ctx } = dom;
+  if (!state.boardData || !canvas || !ctx) return;
+
+  const { width: cssWidth, height: cssHeight } = state.cssSize;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = cssWidth * dpr;
+  canvas.height = cssHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+  const radius = state.boardData.hexRadius ?? state.boardData.radius;
+
+  // Draw hextiles (selected hexTile last so its highlight border sits on top)
+  let selectedHexTile = null;
+  for (const hexTile of getBoardHexTiles()) {
+    if (hexTile.id === state.selectedHexTileId) {
+      selectedHexTile = hexTile;
+      continue;
+    }
+    drawSingleHexTile(hexTile, radius, false);
+  }
+  if (selectedHexTile) {
+    drawSingleHexTile(selectedHexTile, radius, true);
+  }
+
+  // Draw deduplicated paths (selected path last so its highlight sits on top)
+  let selectedPath = null;
+  for (const path of getBoardPaths()) {
+    if (path.id === state.selectedPathId) {
+      selectedPath = path;
+      continue;
+    }
+    drawSinglePath(path, radius, false);
+  }
+  if (selectedPath) {
+    drawSinglePath(selectedPath, radius, true);
+  }
+
+  // Draw deduplicated intersections (selected intersection last so its highlight sits on top)
+  let selectedIntersection = null;
+  for (const intersection of getBoardIntersections()) {
+    if (intersection.id === state.selectedIntersectionId) {
+      selectedIntersection = intersection;
+      continue;
+    }
+    drawSingleIntersection(intersection, radius, false);
+  }
+  if (selectedIntersection) {
+    drawSingleIntersection(selectedIntersection, radius, true);
+  }
+
+  // Draw harbors linked to COASTAL paths via harbor.edgeId
+  for (const harbor of getBoardHarbors()) {
+    drawSingleHarbor(harbor, radius, harbor.id === state.selectedHarborId);
+  }
+}
+
+function drawSingleHexTile(hexTile, radius, isSelected) {
+  const { ctx } = dom;
+  if (!ctx) return;
+
+  const vertices = geHexVertices(hexTile);
+  if (vertices.length < 3) return;
+
+  const style = TERRAIN_STYLES[hexTile.terrain] || {
+    fill: "#cbd5e1",
+    label: hexTile.terrain,
+  };
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  // Hex polygon fill & selection highlight
+  ctx.beginPath();
+  vertices.forEach((pt, idx) => {
+    if (idx === 0) ctx.moveTo(pt.x, pt.y);
+    else ctx.lineTo(pt.x, pt.y);
+  });
+  ctx.closePath();
+
+  ctx.fillStyle = style.fill;
+  ctx.fill();
+
+  if (isSelected) {
+    ctx.lineWidth = Math.max(3, radius * 0.1);
+    ctx.strokeStyle = "#fef08a";
+    ctx.stroke();
+  }
+
+  // Number token chit
+  if (hexTile.numberToken != null) {
+    const chitRadius = radius * 0.34;
+    ctx.beginPath();
+    ctx.arc(
+      hexTile.centerX,
+      hexTile.centerY - radius * 0.06,
+      chitRadius,
+      0,
+      Math.PI * 2
+    );
+    ctx.fillStyle = "#fffbeb";
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#78350f";
+    ctx.stroke();
+
+    const isHighProbability = hexTile.numberToken === 6 || hexTile.numberToken === 8;
+    ctx.fillStyle = isHighProbability ? "#dc2626" : "#1e293b";
+    ctx.font = `bold ${Math.max(10, Math.round(radius * 0.34))}px system-ui, sans-serif`;
+    ctx.fillText(
+      String(hexTile.numberToken),
+      hexTile.centerX,
+      hexTile.centerY - radius * 0.05
+    );
+  }
+
+  // 3. Terrain label
+  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.font = `bold ${Math.max(8, Math.round(radius * 0.19))}px system-ui, sans-serif`;
+  ctx.fillText(
+    style.label.toUpperCase(),
+    hexTile.centerX,
+    hexTile.centerY + radius * 0.48
+  );
+
+  ctx.restore();
+}
+
+function drawSinglePath(path, radius, isSelected, isHovered = false) {
+  const { ctx } = dom;
+  const endpoints = getPathEndpoints(path);
+  if (!ctx || !endpoints) return;
+
+  const style = PATH_STYLES[path.type] || PATH_STYLES.INLAND;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(endpoints.start.x, endpoints.start.y);
+  ctx.lineTo(endpoints.end.x, endpoints.end.y);
+
+  if (isSelected) {
+    ctx.lineWidth = Math.max(4, radius * 0.12);
+    ctx.strokeStyle = style.selected;
+  } else if (isHovered) {
+    ctx.lineWidth = Math.max(3, radius * (style.widthFactor + 0.03));
+    ctx.strokeStyle = style.hover;
+  } else {
+    ctx.lineWidth = Math.max(1.5, radius * style.widthFactor);
+    ctx.strokeStyle = style.stroke;
+  }
+
+  ctx.lineCap = "round";
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSingleIntersection(intersection, radius, isSelected) {
+  const { ctx } = dom;
+  if (!ctx) return;
+
+  const markerRadius = isSelected
+      ? Math.max(6, radius * 0.16)
+      : Math.max(2.5, radius * 0.065);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(intersection.x, intersection.y, markerRadius, 0, Math.PI * 2);
+
+  if (isSelected) {
+    ctx.fillStyle = "#fef08a";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#1e293b";
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = "rgba(248, 250, 252, 0.55)";
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawSingleHarbor(harbor, radius, isSelected) {
+  const { ctx } = dom;
+  const path = state.pathMap.get(harbor.edgeId);
+  if (!ctx || !path) return;
+
+  const endpoints = getPathEndpoints(path);
+  if (!endpoints) return;
+
+  const style = HARBOR_STYLES[harbor.type] || HARBOR_STYLES.GENERIC;
+  const { start: v1, end: v2 } = endpoints;
+  const midX = (v1.x + v2.x) / 2;
+  const midY = (v1.y + v2.y) / 2;
+
+  // Determine outward normal away from the adjacent land hexTile
+  const adjacentHexTiles = (path.adjacentHexTileIds || [])
+    .map((id) => state.hexTileMap.get(id))
+    .filter(Boolean);
+  const landHexTile =
+    adjacentHexTiles.find((t) => t.terrain !== "SEA") || adjacentHexTiles[0];
+
+  const refX = landHexTile ? landHexTile.centerX : state.cssSize.width / 2;
+  const refY = landHexTile ? landHexTile.centerY : state.cssSize.height / 2;
+  const dx = midX - refX;
+  const dy = midY - refY;
+  const dist = Math.hypot(dx, dy) || 1;
+  const offset = radius * 0.52;
+  const hx = midX + (dx / dist) * offset;
+  const hy = midY + (dy / dist) * offset;
+  const badgeRadius = radius * 0.28;
+
+  // Cache screen hit-test coordinates on the harbor object
+  harbor._screenX = hx;
+  harbor._screenY = hy;
+  harbor._screenR = badgeRadius;
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  // 1. Wooden dock piers connecting path endpoints to harbor badge
+  ctx.beginPath();
+  ctx.moveTo(v1.x, v1.y);
+  ctx.lineTo(hx, hy);
+  ctx.lineTo(v2.x, v2.y);
+  ctx.lineWidth = Math.max(2, radius * 0.08);
+  ctx.strokeStyle = "#92400e";
+  ctx.stroke();
+
+  // 2. Harbor badge circle
+  ctx.beginPath();
+  ctx.arc(hx, hy, badgeRadius, 0, Math.PI * 2);
+  ctx.fillStyle = style.fill;
+  ctx.fill();
+  ctx.lineWidth = isSelected ? 3 : 1.5;
+  ctx.strokeStyle = isSelected ? "#fef08a" : "#1e293b";
+  ctx.stroke();
+
+  // 3. Ratio label (e.g., "2:1" or "3:1")
+  ctx.fillStyle = style.text;
+  ctx.font = `bold ${Math.max(8, Math.round(radius * 0.21))}px system-ui, sans-serif`;
+  ctx.fillText(style.ratio, hx, hy - badgeRadius * 0.18);
+
+  // 4. Resource label beneath ratio
+  ctx.font = `600 ${Math.max(7, Math.round(radius * 0.15))}px system-ui, sans-serif`;
+  ctx.fillText(style.label.toUpperCase(), hx, hy + badgeRadius * 0.36);
+
+  ctx.restore();
+}
+
+function clearAllPaletteButtons() {
+  [
+    ...dom.terrainButtons,
+    ...dom.tokenButtons,
+    ...dom.harborButtons,
+  ].forEach((btn) => btn.classList.remove("active"));
+}
+
+function isClearTokenValue(rawToken) {
+  const normalized = (rawToken || "").trim().toLowerCase();
+  return ["", "clear", "none", "null"].includes(normalized);
+}
+
+function updateSelection({
+                           hexTile = null,
+                           path = null,
+                           intersection = null,
+                           harbor = null,
+                         } = {}) {
+  clearAllPaletteButtons();
+
+  if (harbor) {
+    dom.selectedHexTileInfo.textContent = `Harbor #${harbor.id} | ${harbor.type} (Path #${harbor.edgeId})`;
+    dom.harborButtons.forEach((btn) => {
+      const isMatch = btn.dataset.harbor === harbor.type;
+      btn.classList.toggle("active", isMatch);
+      if (isMatch) state.brushHarbor = harbor.type;
+    });
+    return;
+  }
+
+  if (intersection) {
+    const hexTilesText = (intersection.adjacentHexTileIds || []).join(", ");
+    const pathsText = (intersection.adjacentPathIds || []).join(", ");
+    dom.selectedHexTileInfo.textContent = `Intersection #${intersection.id} | HexTiles [${hexTilesText}] | Paths [${pathsText}]`;
+    return;
+  }
+
+  if (path) {
+    const harborLabel = path.harbor ? ` | Harbor: ${path.harbor.type}` : "";
+    dom.selectedHexTileInfo.textContent = `Path #${path.id} | ${path.type} | HexTiles [${path.adjacentHexTileIds.join(", ")}]${harborLabel}`;
+    if (path.harbor) {
+      dom.harborButtons.forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.harbor === path.harbor.type);
+      });
+    }
+    return;
+  }
+
+  if (hexTile) {
+    const tokenText =
+        hexTile.numberToken != null ? `Token ${hexTile.numberToken}` : "No Token";
+    dom.selectedHexTileInfo.textContent = `HexTile #${hexTile.id} | ${hexTile.terrain} (${tokenText}) | Axial (${hexTile.q}, ${hexTile.r})`;
+
+    dom.terrainButtons.forEach((btn) => {
+      const isMatch = btn.dataset.terrain === hexTile.terrain;
+      btn.classList.toggle("active", isMatch);
+      if (isMatch) state.brushTerrain = hexTile.terrain;
+    });
+
+    dom.tokenButtons.forEach((btn) => {
+      const rawToken = btn.dataset.token;
+      const isMatch =
+          hexTile.numberToken == null
+              ? isClearTokenValue(rawToken)
+              : !isClearTokenValue(rawToken) && Number(rawToken) === hexTile.numberToken;
+
+      btn.classList.toggle("active", isMatch);
+      if (isMatch) state.brushToken = rawToken;
+    });
+    return;
+  }
+
+  dom.selectedHexTileInfo.textContent =
+      "Click a Harbor, Intersection, Path, HexTile to inspect or edit";
+}
+
+// ============================================================================
+// API & DATA FETCHING
+// ============================================================================
+async function fetchAndRenderGrid() {
+  if (!dom.container) return;
+
+  const rect = dom.container.getBoundingClientRect();
+  const width = Math.round(rect.width);
+  const height = Math.round(rect.height);
+
+  if (width <= 0 || height <= 0) return;
+
+  const orientation = dom.orientationSelect.value;
+  const scenario = dom.scenarioSelect.value;
+  const hexRadius = calculateAutoRadius(
+    width,
+    height,
+    orientation,
+    scenario
+  ).toFixed(2);
+
+  state.activeController?.abort();
+  state.activeController = new AbortController();
+
+  const params = new URLSearchParams({
+    orientation,
+    scenario,
+    hexRadius,
+    canvasWidth: String(width),
+    canvasHeight: String(height),
+    seed: String(state.seed),
+  });
+
+  try {
+    dom.statusText.textContent = "Fetching...";
+    const response = await fetch(`/api/board?${params.toString()}`, {
+      signal: state.activeController.signal,
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    state.boardData = await response.json();
+    state.cssSize = { width, height };
+    rebuildLookupMaps();
+
+    const activeHexTile = getSelectedHexTile();
+    const activeIntersection = getSelectedIntersection();
+    const activePath = getSelectedPath();
+    const activeHarbor = getSelectedHarbor();
+
+    if (!activeHexTile) state.selectedHexTileId = null;
+    if (!activeIntersection) state.selectedIntersectionId = null;
+    if (!activePath) state.selectedPathId = null;
+    if (!activeHarbor) state.selectedHarborId = null;
+
+    updateSelection({
+      hexTile: activeHexTile,
+      intersection: activeIntersection,
+      path: activePath,
+      harbor: activeHarbor,
+    });
+
+    renderCanvas();
+    const seed = getBoardHexSeed();
+    const seedLabel = seed !== null ? `${seed}` : '';
+
+    dom.statusText.textContent = `Seed: ${seedLabel} | ${getBoardHexTiles().length} HexTiles, ${getBoardPaths().length} paths (${width}×${height}px)`;
+  } catch (err) {
+    if (err.name !== "AbortError") {
+      dom.statusText.textContent = `Error: ${err.message}`;
+      console.error("Failed to fetch board:", err);
+    }
+  }
+}
+
+function scheduleFetch(delayMs = 0) {
+  clearTimeout(state.debounceTimer);
+  state.debounceTimer = setTimeout(fetchAndRenderGrid, delayMs);
+}
+
+// ============================================================================
+// EVENT HANDLERS & LISTENERS
+// ============================================================================
+
+function setSidebarOpen(isOpen) {
+  if (!dom.sidebar || !dom.menuToggle) return;
+  dom.sidebar.classList.toggle("open", isOpen);
+  dom.menuToggle.setAttribute("aria-expanded", String(isOpen));
+  dom.menuToggle.textContent = isOpen ? "✕ Close" : "☰ Menu";
+}
+
+function handleDocumentClick(event) {
+  if (!dom.sidebar?.classList.contains("open")) return;
+  const target = event.target;
+  if (
+    target instanceof Node &&
+    !dom.sidebar.contains(target) &&
+    !dom.menuToggle?.contains(target)
+  ) {
+    setSidebarOpen(false);
+  }
+}
+
+function handleMenuToggleClick() {
+  const isOpen = dom.sidebar.classList.toggle("open");
+  dom.menuToggle.setAttribute("aria-expanded", String(isOpen));
+  dom.menuToggle.textContent = isOpen ? "✕ Close" : "☰ Menu";
+}
+
+function handleDocumentKeydown(event) {
+  if (event.key === "Escape" && dom.sidebar?.classList.contains("open")) {
+    setSidebarOpen(false);
+    dom.menuToggle?.focus();
+  }
+}
+
+function setActiveButton(buttons, activeBtn) {
+  buttons.forEach((btn) => btn.classList.toggle("active", btn === activeBtn));
+}
+
+function handleTerrainButtonClick(event) {
+  const btn = event.currentTarget;
+  setActiveButton(dom.terrainButtons, btn);
+  state.brushTerrain = btn.dataset.terrain;
+
+  const selectedHexTile = getSelectedHexTile();
+  if (!selectedHexTile) return;
+
+  selectedHexTile.terrain = state.brushTerrain;
+  if (selectedHexTile.terrain === "DESERT" || selectedHexTile.terrain === "SEA") {
+    selectedHexTile.numberToken = null;
+  }
+
+  updateSelection({ hexTile: hexTile });
+  renderCanvas();
+}
+
+function handleTokenButtonClick(event) {
+  const btn = event.currentTarget;
+  setActiveButton(dom.tokenButtons, btn);
+  state.brushToken = btn.dataset.token;
+
+  const selectedHexTile = getSelectedHexTile();
+  if (!selectedHexTile) return;
+
+  selectedHexTile.numberToken = isClearTokenValue(state.brushToken)
+    ? null
+    : Number(state.brushToken);
+
+  updateSelection({ hexTile: selectedHexTile });
+  renderCanvas();
+}
+
+function handleHarborButtonClick(event) {
+  const btn = event.currentTarget;
+  setActiveButton(dom.harborButtons, btn);
+  state.brushHarbor = btn.dataset.harbor;
+
+  // Case 1: Editing an already-selected harbor
+  const harbor = getSelectedHarbor();
+  if (harbor) {
+    if (state.brushHarbor === "NONE" || state.brushHarbor === "REMOVE") {
+      removeHarbor(harbor.id);
+      state.selectedHarborId = null;
+      updateSelection({});
+    } else {
+      harbor.type = state.brushHarbor;
+      updateSelection({ harbor });
+    }
+    renderCanvas();
+    return;
+  }
+
+  // Case 2: Attaching or updating a harbor on a selected COASTAL path
+  const path = getSelectedPath();
+  if (path?.type !== "COASTAL" || !state.brushHarbor || state.brushHarbor === "NONE") {
+    return;
+  }
+
+  if (path.harbor) {
+    path.harbor.type = state.brushHarbor;
+    state.selectedHarborId = path.harbor.id;
+  } else {
+    const harbors = getBoardHarbors();
+    const nextId = harbors.reduce((max, h) => Math.max(max, h.id), 0) + 1;
+    const newHarbor = {
+      id: nextId,
+      edgeId: path.id,
+      type: state.brushHarbor,
+      intersectionIds: [path.startIntersectionId, path.endIntersectionId],
+    };
+
+    harbors.push(newHarbor);
+    state.harborMap.set(newHarbor.id, newHarbor);
+    path.harbor = newHarbor;
+    state.selectedHarborId = newHarbor.id;
+  }
+
+  updateSelection({ harbor: path.harbor });
+  renderCanvas();
+}
+
+function handleCanvasClick(event) {
+  if (!state.boardData || !dom.canvas) return;
+
+  const rect = dom.canvas.getBoundingClientRect();
+  const clickX = event.clientX - rect.left;
+  const clickY = event.clientY - rect.top;
+
+  // 1. Check harbor badges first (outermost interactive targets)
+  const hitHarbor = findClickedHarbor(clickX, clickY);
+  if (hitHarbor) {
+    const toggleOff = state.selectedHarborId === hitHarbor.id;
+    clearSelection();
+    state.selectedHarborId = toggleOff ? null : hitHarbor.id;
+    updateSelection({ harbor: toggleOff ? null : hitHarbor });
+    renderCanvas();
+    return;
+  }
+
+  // 2. Check deduplicated intersections (vertices) second
+  const hitIntersection = findClickedIntersection(clickX, clickY);
+  if (hitIntersection) {
+    const toggleOff = state.selectedIntersectionId === hitIntersection.id;
+    clearSelection();
+    state.selectedIntersectionId = toggleOff ? null : hitIntersection.id;
+    updateSelection({ intersection: toggleOff ? null : hitIntersection });
+    renderCanvas();
+    return;
+  }
+
+  // 3. Check deduplicated paths (edges) second
+  const hitPath = findClickedPath(clickX, clickY);
+  if (hitPath) {
+    const toggleOff = state.selectedPathId === hitPath.id;
+    clearSelection();
+    state.selectedPathId = toggleOff ? null : hitPath.id;
+    updateSelection({ path: toggleOff ? null : hitPath });
+    renderCanvas();
+    return;
+  }
+
+  // 4. Check HexTiles third
+  const hitHexTile = findClickedHexTile(clickX, clickY);
+  if (hitHexTile) {
+    const toggleOff = state.selectedHexTileId === hitHexTile.id;
+    clearSelection();
+    state.selectedHexTileId = toggleOff ? null : hitHexTile.id;
+    updateSelection({ hexTile: toggleOff ? null : hitHexTile });
+  } else {
+    clearSelection();
+    updateSelection({});
+  }
+
+  renderCanvas();
+}
+
+function handleShuffleClick() {
+  state.seed = Date.now();
+  scheduleFetch(0);
+}
+
+// --- Event Listener Bindings ---
+dom.menuToggle?.addEventListener("click", handleMenuToggleClick);
+dom.terrainButtons.forEach((btn) =>
+  btn.addEventListener("click", handleTerrainButtonClick)
+);
+dom.tokenButtons.forEach((btn) =>
+  btn.addEventListener("click", handleTokenButtonClick)
+);
+dom.harborButtons.forEach((btn) =>
+  btn.addEventListener("click", handleHarborButtonClick)
+);
+dom.canvas?.addEventListener("click", handleCanvasClick);
+dom.orientationSelect?.addEventListener("change", () => scheduleFetch(0));
+dom.scenarioSelect?.addEventListener("change", () => scheduleFetch(0));
+dom.shuffleBtn?.addEventListener("click", handleShuffleClick);
+
+// ============================================================================
+// INITIALIZATION
+// ============================================================================
+if (dom.container) {
+  const resizeObserver = new ResizeObserver(() => scheduleFetch(10));
+  resizeObserver.observe(dom.container);
+}

@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: catan-board-analyzer
+app:
+  display-name: Catan Board Analyzer
+springdoc:
+  swagger-ui:
+    enabled: false
+  api-docs:
+    enabled: false
