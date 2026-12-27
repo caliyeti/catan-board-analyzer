@@ -1,8 +1,209 @@
 // ============================================================================
+// TYPE DEFINITIONS (JSDoc)
+// ============================================================================
+
+/**
+ * @typedef {Object} Point2D
+ * @property {number} x
+ * @property {number} y
+ */
+
+/**
+ * @typedef {'FOREST'|'PASTURE'|'FIELDS'|'HILLS'|'MOUNTAINS'|'DESERT'|'SEA'} TerrainType
+ */
+
+/**
+ * @typedef {'GENERIC'|'WOOD'|'SHEEP'|'WHEAT'|'BRICK'|'ORE'} HarborType
+ */
+
+/**
+ * @typedef {HarborType|'NONE'|'REMOVE'} HarborBrushValue
+ */
+
+/**
+ * @typedef {'INLAND'|'COASTAL'|'SEA'|'RIVER'} PathType
+ */
+
+/**
+ * @typedef {'pointy'|'flat'} BoardOrientation
+ */
+
+/**
+ * @callback CssColorReader
+ * @param {string} varName
+ * @returns {string}
+ */
+
+/**
+ * @typedef {Object} TerrainStyle
+ * @property {string} fill
+ * @property {string} text
+ * @property {string} label
+ */
+
+/**
+ * @typedef {Object} HarborStyle
+ * @property {string} ratio
+ * @property {string} fill
+ * @property {string} text
+ * @property {string} label
+ */
+
+/**
+ * @typedef {Object} PathStyle
+ * @property {string} stroke
+ * @property {string} hover
+ * @property {string} selected
+ * @property {number} widthFactor
+ */
+
+/**
+ * @typedef {Object} BoardColors
+ * @property {string} terrainDefaultFill
+ * @property {string} hexSelectedStroke
+ * @property {string} hexLabelText
+ * @property {string} tokenChitFill
+ * @property {string} tokenChitStroke
+ * @property {string} tokenTextNormal
+ * @property {string} tokenTextHighProb
+ * @property {string} intersectionFill
+ * @property {string} intersectionSelectedFill
+ * @property {string} intersectionSelectedStroke
+ * @property {string} harborStroke
+ * @property {string} harborSelectedStroke
+ */
+
+/**
+ * @typedef {Object} Theme
+ * @property {Object.<TerrainType, TerrainStyle>} terrains
+ * @property {Object.<HarborType, HarborStyle>} harbors
+ * @property {Object.<PathType, PathStyle>} paths
+ * @property {BoardColors} board
+ */
+
+/**
+ * @typedef {Object} HexTile
+ * @property {number} id
+ * @property {number} q
+ * @property {number} r
+ * @property {TerrainType|string} terrain
+ * @property {number|null} numberToken
+ * @property {number} centerX
+ * @property {number} centerY
+ * @property {number[]} intersectionIds
+ */
+
+/**
+ * @typedef {Object} Intersection
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number[]} adjacentHexTileIds
+ * @property {number[]} adjacentPathIds
+ */
+
+/**
+ * @typedef {Object} Harbor
+ * @property {number} id
+ * @property {number} edgeId
+ * @property {HarborType|string} type
+ * @property {number[]} intersectionIds
+ * @property {Point2D[]} [_screenPoly] - Client-side cached polygon vertices for hit-testing
+ * @property {number} [_screenX] - Client-side cached center X for hit-testing
+ * @property {number} [_screenY] - Client-side cached center Y for hit-testing
+ * @property {number} [_screenR] - Client-side cached bounding radius for hit-testing
+ */
+
+/**
+ * @typedef {Object} Path
+ * @property {number} id
+ * @property {PathType|string} type
+ * @property {number} startIntersectionId
+ * @property {number} endIntersectionId
+ * @property {number[]} adjacentHexTileIds
+ * @property {Harbor|null} harbor
+ */
+
+/**
+ * @typedef {Object} BoardData
+ * @property {BoardOrientation|string} orientation
+ * @property {string} scenario
+ * @property {number} seed
+ * @property {number} hexRadius
+ * @property {number} [radius]
+ * @property {number} canvasWidth
+ * @property {number} canvasHeight
+ * @property {HexTile[]} hexTiles
+ * @property {Intersection[]} intersections
+ * @property {Harbor[]} harbors
+ * @property {Path[]} paths
+ */
+
+/**
+ * @typedef {Object} BoardSelection
+ * @property {HexTile|null} [hexTile]
+ * @property {Path|null} [path]
+ * @property {Intersection|null} [intersection]
+ * @property {Harbor|null} [harbor]
+ */
+
+/**
+ * @typedef {Object} HarborPolygon
+ * @property {Point2D[]} points
+ * @property {Point2D} center
+ * @property {Point2D} anchor
+ * @property {Point2D} baseCenter
+ * @property {number} gap
+ * @property {number} midX
+ * @property {number} midY
+ * @property {number} tx
+ * @property {number} ty
+ * @property {number} ox
+ * @property {number} oy
+ * @property {number} baseWidth
+ * @property {number} height
+ */
+
+/**
+ * @typedef {Object} PathEndpoints
+ * @property {Intersection} start
+ * @property {Intersection} end
+ */
+
+/**
+ * @typedef {Object} ViewportSize
+ * @property {number} width
+ * @property {number} height
+ */
+
+/**
+ * @typedef {Object} AppState
+ * @property {number|null} debounceTimer
+ * @property {AbortController|null} activeController
+ * @property {BoardData|null} boardData
+ * @property {Map<number, HexTile>} hexTileMap
+ * @property {Map<number, Intersection>} intersectionMap
+ * @property {Map<number, Path>} pathMap
+ * @property {Map<number, Harbor>} harborMap
+ * @property {number} seed
+ * @property {ViewportSize} cssSize
+ * @property {number|null} selectedHexTileId
+ * @property {number|null} selectedIntersectionId
+ * @property {number|null} selectedPathId
+ * @property {number|null} selectedHarborId
+ * @property {TerrainType|string|null} brushTerrain
+ * @property {string|null} brushToken
+ * @property {HarborBrushValue|string|null} brushHarbor
+ */
+
+// ============================================================================
 // CONSTANTS & CONFIGURATION
 // ============================================================================
 const PADDING = 24;
 
+/**
+ * @returns {CssColorReader}
+ */
 function createCssColorReader() {
   const styles = getComputedStyle(document.documentElement);
   return (varName) => {
@@ -14,6 +215,10 @@ function createCssColorReader() {
   };
 }
 
+/**
+ * @param {CssColorReader} read
+ * @returns {Object.<TerrainType, TerrainStyle>}
+ */
 function getTerrainStylesFromCss(read) {
   return {
     FOREST: {
@@ -54,6 +259,10 @@ function getTerrainStylesFromCss(read) {
   };
 }
 
+/**
+ * @param {CssColorReader} read
+ * @returns {Object.<HarborType, HarborStyle>}
+ */
 function getHarborStylesFromCss(read) {
   return {
     GENERIC: {
@@ -95,6 +304,10 @@ function getHarborStylesFromCss(read) {
   };
 }
 
+/**
+ * @param {CssColorReader} read
+ * @returns {Object.<PathType, PathStyle>}
+ */
 function getPathStylesFromCss(read) {
   const selected = read("--path-selected");
 
@@ -126,6 +339,10 @@ function getPathStylesFromCss(read) {
   };
 }
 
+/**
+ * @param {CssColorReader} read
+ * @returns {BoardColors}
+ */
 function getBoardColorsFromCss(read) {
   return {
     terrainDefaultFill: read("--terrain-default-fill"),
@@ -143,6 +360,9 @@ function getBoardColorsFromCss(read) {
   };
 }
 
+/**
+ * @returns {Theme}
+ */
 function loadThemeFromCss() {
   const read = createCssColorReader();
   return {
@@ -192,15 +412,8 @@ const dom = {
 // APPLICATION STATE
 // ============================================================================
 
-/**
- * @typedef {Object} BoardSelection
- * @property {Object|null} [hexTile]
- * @property {Object|null} [path]
- * @property {Object|null} [intersection]
- * @property {{ id: any, edgeId: any, type: any, intersectionIds: any[] }|null} [harbor]
- */
+/** @type {AppState} */
 const state = {
-  /** @type {BoardSelection} */
   // Network & Timing
   debounceTimer: null,
   activeController: null,
@@ -239,23 +452,28 @@ function clearSelection() {
 // DATA & STATE HELPERS
 // ============================================================================
 
+/** @returns {number|null} */
 function getBoardHexSeed() {
   return state.boardData?.seed ?? null;
 }
 
+/** @returns {HexTile[]} */
 function getBoardHexTiles() {
   if (!state.boardData) return [];
   return state.boardData.hexTiles || [];
 }
 
+/** @returns {Intersection[]} */
 function getBoardIntersections() {
   return Array.isArray(state.boardData?.intersections) ? state.boardData.intersections : [];
 }
 
+/** @returns {Path[]} */
 function getBoardPaths() {
   return Array.isArray(state.boardData?.paths) ? state.boardData.paths : [];
 }
 
+/** @returns {Harbor[]} */
 function getBoardHarbors() {
   return Array.isArray(state.boardData?.harbors) ? state.boardData.harbors : [];
 }
@@ -267,12 +485,20 @@ function rebuildLookupMaps() {
   state.harborMap = new Map(getBoardHarbors().map((h) => [h.id, h]));
 }
 
+/**
+ * @param {HexTile} hexTile
+ * @returns {Intersection[]}
+ */
 function geHexVertices(hexTile) {
   return (hexTile.intersectionIds || [])
     .map((id) => state.intersectionMap.get(id))
     .filter(Boolean);
 }
 
+/**
+ * @param {Path} path
+ * @returns {PathEndpoints|null}
+ */
 function getPathEndpoints(path) {
   const start = state.intersectionMap.get(path.startIntersectionId);
   const end = state.intersectionMap.get(path.endIntersectionId);
@@ -280,6 +506,9 @@ function getPathEndpoints(path) {
   return { start, end };
 }
 
+/**
+ * @param {number} harborId
+ */
 function removeHarbor(harborId) {
   if (!Array.isArray(state.boardData?.harbors)) return;
   const idx = state.boardData.harbors.findIndex((h) => h.id === harborId);
@@ -294,24 +523,28 @@ function removeHarbor(harborId) {
   }
 }
 
+/** @returns {HexTile|null} */
 function getSelectedHexTile() {
   return state.selectedHexTileId !== null
     ? state.hexTileMap.get(state.selectedHexTileId) || null
     : null;
 }
 
+/** @returns {Path|null} */
 function getSelectedPath() {
   return state.selectedPathId !== null
       ? state.pathMap.get(state.selectedPathId) || null
       : null;
 }
 
+/** @returns {Intersection|null} */
 function getSelectedIntersection() {
   return state.selectedIntersectionId !== null
       ? state.intersectionMap.get(state.selectedIntersectionId) || null
       : null;
 }
 
+/** @returns {Harbor|null} */
 function getSelectedHarbor() {
   return state.selectedHarborId !== null
     ? state.harborMap.get(state.selectedHarborId) || null
@@ -368,6 +601,14 @@ function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
+/**
+ * @param {Point2D} v1
+ * @param {Point2D} v2
+ * @param {number} nx
+ * @param {number} ny
+ * @param {number} radius
+ * @returns {HarborPolygon}
+ */
 function getHarborPolygon(v1, v2, nx, ny, radius) {
   const edgeDx = v2.x - v1.x;
   const edgeDy = v2.y - v1.y;
@@ -447,6 +688,11 @@ function getHarborPolygon(v1, v2, nx, ny, radius) {
   };
 }
 
+/**
+ * @param {number} px
+ * @param {number} py
+ * @returns {HexTile|null}
+ */
 function findClickedHexTile(px, py) {
   return (
       getBoardHexTiles().find((hexTile) =>
@@ -455,6 +701,11 @@ function findClickedHexTile(px, py) {
   );
 }
 
+/**
+ * @param {number} px
+ * @param {number} py
+ * @returns {Harbor|null}
+ */
 function findClickedHarbor(px, py) {
   const harbors = getBoardHarbors();
   for (let i = harbors.length - 1; i >= 0; i--) {
@@ -478,6 +729,12 @@ function findClickedHarbor(px, py) {
   return null;
 }
 
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {number} [threshold=10]
+ * @returns {Intersection|null}
+ */
 function findClickedIntersection(px, py, threshold = 10) {
   let closest = null;
   let minDist = threshold;
@@ -492,6 +749,12 @@ function findClickedIntersection(px, py, threshold = 10) {
   return closest;
 }
 
+/**
+ * @param {number} px
+ * @param {number} py
+ * @param {number} [threshold=9]
+ * @returns {Path|null}
+ */
 function findClickedPath(px, py, threshold = 9) {
   let closest = null;
   let minDist = threshold;
@@ -583,6 +846,11 @@ function renderCanvas() {
   }
 }
 
+/**
+ * @param {HexTile} hexTile
+ * @param {number} radius
+ * @param {boolean} isSelected
+ */
 function drawSingleHexTile(hexTile, radius, isSelected) {
   const { ctx } = dom;
   if (!ctx) return;
@@ -657,6 +925,12 @@ function drawSingleHexTile(hexTile, radius, isSelected) {
   ctx.restore();
 }
 
+/**
+ * @param {Path} path
+ * @param {number} radius
+ * @param {boolean} isSelected
+ * @param {boolean} [isHovered=false]
+ */
 function drawSinglePath(path, radius, isSelected, isHovered = false) {
   const { ctx } = dom;
   const endpoints = getPathEndpoints(path);
@@ -685,6 +959,11 @@ function drawSinglePath(path, radius, isSelected, isHovered = false) {
   ctx.restore();
 }
 
+/**
+ * @param {Intersection} intersection
+ * @param {number} radius
+ * @param {boolean} isSelected
+ */
 function drawSingleIntersection(intersection, radius, isSelected) {
   const { ctx } = dom;
   if (!ctx) return;
@@ -711,6 +990,11 @@ function drawSingleIntersection(intersection, radius, isSelected) {
   ctx.restore();
 }
 
+/**
+ * @param {Harbor} harbor
+ * @param {number} radius
+ * @param {boolean} isSelected
+ */
 function drawSingleHarbor(harbor, radius, isSelected) {
   const { ctx } = dom;
   const path = state.pathMap.get(harbor.edgeId);
@@ -810,6 +1094,9 @@ function isClearTokenValue(rawToken) {
   return ["", "clear", "none", "null"].includes(normalized);
 }
 
+/**
+ * @param {BoardSelection} [selection]
+ */
 function updateSelection({
                            hexTile = null,
                            path = null,
