@@ -3,7 +3,7 @@ spring:
     cache: false
   web:
     resources:
-      static-locations: file:src/main/resources/static/
+      static-locations: file:src/main/resources/static/,classpath:/static/
       cache:
         cachecontrol:
           no-store: true

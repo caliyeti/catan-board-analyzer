@@ -76,15 +76,16 @@ Pull Request titles must also start with the **exact same label** as the source 
 
 ## 5. Pre-PR Verification & Automated Checks
 
-* **Run Tests & Reports Locally:** Before opening a Pull Request, run the consolidated Gradle task *(use `.\gradlew.bat` on Windows)*:
+* **Run Tests, JAR Build & Reports Locally:** Before opening a Pull Request, run the consolidated Gradle tasks *(use `.\gradlew.bat` on Windows)*:
   ```bash
-  ./gradlew allReports
+  ./gradlew bootJar allReports
   ```
-  This executes the JUnit 5 test suite and updates the unified offline dashboard at `build/reports/index.html` (Test, OpenAPI, JSDoc, and TODO reports).
+  This builds the runnable `build/libs/app.jar`, executes the JUnit 5 test suite, and updates the unified offline dashboard at `build/reports/index.html` (Test, OpenAPI, JSDoc, and TODO reports).
 * **Frontend JS Syntax Check *(optional, if Node.js is installed)*:** When editing `app.js`, you can verify syntax without executing browser code:
   ```bash
   node --check src/main/resources/static/js/app.js
   ```
-* **Automated GitHub Security Checks:**
+* **Automated GitHub CI/CD & Security Checks:**
+  * **Build, Publish Artifacts & Deploy (`.github/workflows/deploy.yml`):** Runs `./gradlew bootJar allReports` and uploads the JAR, reports dashboard, and OpenAPI spec as workflow artifacts on every Pull Request; publishes the Docker image to Google Artifact Registry and deploys to Google Cloud Run on merge to `main`.
   * **CodeQL (`.github/workflows/codeql.yml`):** Automatically scans Java (`java-kotlin`) and JavaScript (`javascript-typescript`) on Pull Requests and pushes to `main`.
-  * **Dependabot (`.github/dependabot.yml`):** Opens weekly dependency update Pull Requests using the repository's `chore:` (Gradle) and `ci:` (GitHub Actions) prefixes.
+  * **Dependabot (`.github/dependabot.yml`):** Opens weekly dependency update Pull Requests using the repository's `chore:` (Gradle & Docker) and `ci:` (GitHub Actions) prefixes.

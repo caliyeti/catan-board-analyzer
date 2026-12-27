@@ -1,8 +1,20 @@
 spring:
   application:
     name: catan-board-analyzer
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
 app:
   display-name: Catan Board Analyzer
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
 springdoc:
   swagger-ui:
     enabled: false
