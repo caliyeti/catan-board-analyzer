@@ -128,6 +128,7 @@ This project uses environment-specific YAML configuration files under `src/main/
 | **Test Results (JUnit XML)** | `./gradlew test` | `build/test-results/test/TEST-*.xml` |
 | **Project TODO / FIXME Report** | `./gradlew todoReport` | `build/reports/todo-report.md` |
 | **JSDoc API Report (HTML)** | `./gradlew jsdocReport` | `build/reports/jsdoc/index.html` |
+| **JS Syntax Check *(optional, requires Node.js)*** | `node --check src/main/resources/static/js/app.js` | Exit code `0` (printed to terminal on error) |
 | **Static OpenAPI / Swagger JSON** | `./gradlew generateOpenApiDocs` | `build/docs/openapi.json` |
 | **Live Swagger UI** | `./gradlew bootRun --args='--spring.profiles.active=dev'` | `http://localhost:8080/swagger-ui/index.html` |
 | **Live OpenAPI JSON / YAML** | `./gradlew bootRun --args='--spring.profiles.active=dev'` | `http://localhost:8080/v3/api-docs` / `.yaml` |
@@ -159,6 +160,15 @@ Generate a standalone HTML report from the JSDoc `@typedef`, `@callback`, `@type
 ./gradlew jsdocReport
 ```
 * **HTML Report:** `build/reports/jsdoc/index.html` *(open in any browser)*
+
+### JavaScript Syntax Check (Optional)
+
+If you have **Node.js** installed locally, you can check `app.js` for syntax errors without executing browser code:
+```bash
+node --check src/main/resources/static/js/app.js
+```
+* Parses the file only (does not require `window`, `document`, or `<canvas>`).
+* Exits with status `0` and no output when valid, or prints the exact syntax error and line number if invalid.
 
 ### Swagger / OpenAPI Documentation
 
