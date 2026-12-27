@@ -1,0 +1,952 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import groovy.xml.XmlSlurper
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.regex.Pattern
+
+// ============================================================================
+// SHARED HTML / REPORT HELPERS (Pure Gradle / Groovy — No Node.js Required)
+// ============================================================================
+
+def escHtml = { Object v ->
+	(v == null ? '' : v.toString())
+		.replace('&', '&amp;')
+		.replace('<', '&lt;')
+		.replace('>', '&gt;')
+		.replace('"', '&quot;')
+}
+
+def sharedCss = '''
+  :root {
+    color-scheme: light dark;
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-hover: #263449;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --code-bg: #0b1220;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --get: #22c55e;
+    --post: #38bdf8;
+    --put: #f59e0b;
+    --patch: #a855f7;
+    --delete: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); display: flex; min-height: 100vh; }
+  body.dashboard { display: block; }
+  nav { width: 260px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--border); padding: 20px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  nav h2 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 18px 0 8px; }
+  nav a { display: block; color: var(--text); text-decoration: none; padding: 3px 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+  nav a:hover { color: var(--accent); }
+  .back-link { display: inline-block; margin-bottom: 14px; font-size: 0.85rem; color: var(--accent); text-decoration: none; }
+  .back-link:hover { text-decoration: underline; }
+  main { flex: 1; padding: 28px 36px; max-width: 1100px; min-width: 0; }
+  body.dashboard main { margin: 0 auto; max-width: 1040px; }
+  h1 { margin: 0 0 8px; color: var(--accent); }
+  .summary { color: var(--muted); margin-bottom: 24px; font-size: 0.95rem; line-height: 1.5; }
+  section { margin-bottom: 36px; }
+  section > h2 { border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-bottom: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; margin-bottom: 14px; }
+  .card-header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .card h3 { margin: 0; font-size: 1.05rem; color: #f8fafc; }
+  .loc { font-size: 0.8rem; color: var(--muted); font-family: ui-monospace, SFMono-Regular, monospace; }
+  .desc { margin: 8px 0 10px; color: var(--text); line-height: 1.5; }
+  code { background: var(--code-bg); padding: 2px 6px; border-radius: 4px; font-size: 0.88em; }
+  pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: 14px; overflow-x: auto; font-size: 0.84rem; line-height: 1.45; }
+  a { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 7px 10px; border-top: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+  .returns { margin-top: 10px; font-size: 0.9rem; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
+  .badge-todo { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+  .badge-fixme { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+  .badge-ok { background: rgba(34, 197, 94, 0.18); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4); }
+  .badge-err { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+  .badge-info { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); }
+  .method { display: inline-block; min-width: 58px; text-align: center; padding: 3px 8px; border-radius: 5px; font-size: 0.78rem; font-weight: 800; color: #0f172a; margin-right: 8px; text-transform: uppercase; }
+  .method-get { background: var(--get); }
+  .method-post { background: var(--post); }
+  .method-put { background: var(--put); }
+  .method-patch { background: var(--patch); color: #f8fafc; }
+  .method-delete { background: var(--delete); color: #f8fafc; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .report-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; transition: border-color 0.15s ease, background 0.15s ease; }
+  .report-card:hover { border-color: var(--accent); background: var(--panel-hover); }
+  .report-card h2 { margin: 0 0 6px; font-size: 1.1rem; color: #f8fafc; border: none; padding: 0; }
+  .report-card p { margin: 0; color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+  .card-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  .btn { display: inline-block; padding: 6px 12px; border-radius: 6px; font-size: 0.85rem; font-weight: 600; text-decoration: none; background: rgba(56, 189, 248, 0.15); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.4); }
+  .btn:hover { background: rgba(56, 189, 248, 0.25); }
+  .btn-secondary { background: transparent; color: var(--text); border-color: var(--border); }
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 0.9rem; }
+  @media (max-width: 780px) {
+    body { flex-direction: column; }
+    nav { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+    main { padding: 20px; }
+  }
+'''
+
+// ============================================================================
+// 1. PROJECT TODO / FIXME REPORT (HTML + Markdown in build/reports/todo/)
+// ============================================================================
+
+tasks.register('todoReport') {
+	group = 'reporting'
+	description = 'Scans src/ for TODO and FIXME comments and writes HTML and Markdown reports under build/reports/todo/.'
+
+	def srcFiles = fileTree(layout.projectDirectory.dir('src')) {
+		include '**/*.java', '**/*.html', '**/*.css', '**/*.js'
+	}
+	def projectDirPath = layout.projectDirectory.asFile.toPath()
+	def todoDirProvider = layout.buildDirectory.dir('reports/todo')
+	def htmlFileProvider = layout.buildDirectory.file('reports/todo/index.html')
+	def mdFileProvider = layout.buildDirectory.file('reports/todo/todo-report.md')
+	def legacyMdProvider = layout.buildDirectory.file('reports/todo-report.md')
+
+	inputs.files(srcFiles)
+	outputs.files(htmlFileProvider, mdFileProvider)
+
+	doLast {
+		def todoDir = todoDirProvider.get().asFile
+		todoDir.mkdirs()
+
+		def legacyMd = legacyMdProvider.get().asFile
+		if (legacyMd.exists()) {
+			legacyMd.delete()
+		}
+
+		def pattern = ~/(?i)\b(TODO|FIXME)\b[:\s-]*(.*)/
+		def entries = []
+		def byFile = new LinkedHashMap<String, List>()
+
+		srcFiles.files.sort { it.path }.each { File f ->
+			def relPath = projectDirPath.relativize(f.toPath()).toString().replace('\\', '/')
+			f.readLines('UTF-8').eachWithIndex { String line, int idx ->
+				def matcher = (line =~ pattern)
+				if (matcher.find()) {
+					def tag = matcher.group(1).toUpperCase()
+					def text = matcher.group(2).replaceAll(/-->|\*\/$/, '').trim()
+					def item = [tag: tag, file: relPath, line: idx + 1, text: text]
+					entries << item
+					byFile.computeIfAbsent(relPath) { [] } << item
+				}
+			}
+		}
+
+		// Markdown report
+		def mdLines = ['# Project TODO Report', '']
+		entries.each { item ->
+			mdLines << "- **[${item.tag}]** `${item.file}:${item.line}` — ${item.text}"
+		}
+		def mdFile = mdFileProvider.get().asFile
+		mdFile.setText(
+			entries ? mdLines.join('\n') + '\n' : '# Project TODO Report\n\nNo TODOs found.\n',
+			'UTF-8'
+		)
+
+		// HTML report
+		int todoCount = entries.count { it.tag == 'TODO' }
+		int fixmeCount = entries.count { it.tag == 'FIXME' }
+
+		def sb = new StringBuilder()
+		sb << """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TODO Report — Catan Board Analyzer</title>
+<style>${sharedCss}</style>
+</head>
+<body>
+<nav>
+  <a class="back-link" href="../index.html">&larr; All Reports</a>
+  <div><strong style="color: var(--accent);">TODO Report</strong></div>
+  <h2>Files (${byFile.size()})</h2>
+"""
+		byFile.eachWithIndex { filePath, items, idx ->
+			def shortName = filePath.tokenize('/').last()
+			sb << "  <a href=\"#file-${idx}\" title=\"${escHtml(filePath)}\">${escHtml(shortName)} (${items.size()})</a>\n"
+		}
+		sb << """  <h2>Exports</h2>
+  <a href="todo-report.md">todo-report.md</a>
+</nav>
+<main>
+  <h1>Project TODO &amp; FIXME Report</h1>
+  <div class="summary">
+    Found <strong>${entries.size()}</strong> item(s) across <strong>${byFile.size()}</strong> file(s) &middot;
+    <span class="badge badge-todo">TODO: ${todoCount}</span>
+    <span class="badge badge-fixme">FIXME: ${fixmeCount}</span>
+  </div>
+"""
+
+		if (!entries) {
+			sb << '  <div class="card"><p class="desc">No TODO or FIXME comments found under <code>src/</code>.</p></div>\n'
+		} else {
+			byFile.eachWithIndex { filePath, items, idx ->
+				sb << """  <section id="file-${idx}">
+    <div class="card">
+      <div class="card-header">
+        <h3><code>${escHtml(filePath)}</code></h3>
+        <span class="loc">${items.size()} item(s)</span>
+      </div>
+      <table>
+        <thead><tr><th style="width: 90px;">Tag</th><th style="width: 80px;">Line</th><th>Comment</th></tr></thead>
+        <tbody>
+"""
+				items.each { item ->
+					def badgeClass = item.tag == 'FIXME' ? 'badge-fixme' : 'badge-todo'
+					sb << "          <tr><td><span class=\"badge ${badgeClass}\">${escHtml(item.tag)}</span></td><td><code>:${item.line}</code></td><td>${escHtml(item.text)}</td></tr>\n"
+				}
+				sb << """        </tbody>
+      </table>
+    </div>
+  </section>
+"""
+			}
+		}
+
+		sb << "</main>\n</body>\n</html>\n"
+
+		def htmlFile = htmlFileProvider.get().asFile
+		htmlFile.setText(sb.toString(), 'UTF-8')
+		println "TODO HTML report written to: ${htmlFile.absolutePath}"
+		println "TODO Markdown report written to: ${mdFile.absolutePath}"
+	}
+}
+
+// ============================================================================
+// 2. JSDOC HTML REPORT (Pure Gradle — build/reports/jsdoc/index.html)
+// ============================================================================
+
+tasks.register('jsdocReport') {
+	group = 'reporting'
+	description = 'Parses JSDoc comments in src/main/resources/static/js/ and writes a standalone HTML report under build/reports/jsdoc/ (no Node.js required).'
+
+	def jsSrcDir = layout.projectDirectory.dir('src/main/resources/static/js')
+	def jsFiles = fileTree(jsSrcDir) {
+		include '**/*.js'
+	}
+	def projectDirPath = layout.projectDirectory.asFile.toPath()
+	def reportDirProvider = layout.buildDirectory.dir('reports/jsdoc')
+	def reportFileProvider = layout.buildDirectory.file('reports/jsdoc/index.html')
+
+	inputs.files(jsFiles)
+	outputs.file(reportFileProvider)
+
+	doLast {
+		def reportDir = reportDirProvider.get().asFile
+		if (reportDir.exists()) {
+			reportDir.deleteDir()
+		}
+		reportDir.mkdirs()
+
+		def extractBraced = { String rest ->
+			def trimmed = rest.trim()
+			if (!trimmed.startsWith('{')) {
+				return [type: '', remainder: trimmed]
+			}
+			int depth = 0
+			for (int i = 0; i < trimmed.length(); i++) {
+				char c = trimmed.charAt(i)
+				if (c == '{') depth++
+				else if (c == '}') {
+					depth--
+					if (depth == 0) {
+						return [type: trimmed.substring(1, i).trim(), remainder: trimmed.substring(i + 1).trim()]
+					}
+				}
+			}
+			return [type: '', remainder: trimmed]
+		}
+
+		def parseNameDesc = { String s ->
+			def m = (s.trim() =~ /^(\[[^\]]+\]|\S+)(?:\s*(?:-\s*)?(.*))?$/)
+			if (!m.matches()) return [name: '', desc: s.trim()]
+			return [name: m.group(1), desc: (m.group(2) ?: '').trim()]
+		}
+
+		def typedefs = []
+		def callbacks = []
+		def functions = []
+		def constants = []
+		def scannedFiles = []
+
+		def blockPattern = ~/(?s)\/\*\*(.*?)\*\//
+
+		jsFiles.files.sort { it.path }.each { File f ->
+			def relPath = projectDirPath.relativize(f.toPath()).toString().replace('\\', '/')
+			scannedFiles << relPath
+			def content = f.getText('UTF-8')
+			def matcher = (content =~ blockPattern)
+
+			while (matcher.find()) {
+				int startOffset = matcher.start()
+				int endOffset = matcher.end()
+				int lineNum = content.substring(0, startOffset).count('\n') + 1
+
+				def rawLines = matcher.group(1).readLines().collect { it.replaceFirst(/^\s*\*\s?/, '').trim() }
+				def descLines = []
+				def props = []
+				def params = []
+				def returnsInfo = null
+				def typedefInfo = null
+				def callbackName = null
+				def typeTag = null
+
+				rawLines.each { String line ->
+					if (!line) return
+					if (line.startsWith('@typedef')) {
+						def parsed = extractBraced(line.substring('@typedef'.length()))
+						def nd = parseNameDesc(parsed.remainder)
+						typedefInfo = [type: parsed.type, name: nd.name, desc: nd.desc]
+					} else if (line.startsWith('@callback')) {
+						def nd = parseNameDesc(line.substring('@callback'.length()))
+						callbackName = nd.name
+					} else if (line.startsWith('@property') || line.startsWith('@prop')) {
+						def rest = line.replaceFirst(/^@prop(?:erty)?/, '')
+						def parsed = extractBraced(rest)
+						def nd = parseNameDesc(parsed.remainder)
+						props << [type: parsed.type, name: nd.name, desc: nd.desc]
+					} else if (line.startsWith('@param')) {
+						def parsed = extractBraced(line.substring('@param'.length()))
+						def nd = parseNameDesc(parsed.remainder)
+						params << [type: parsed.type, name: nd.name, desc: nd.desc]
+					} else if (line.startsWith('@returns') || line.startsWith('@return')) {
+						def rest = line.replaceFirst(/^@returns?/, '')
+						def parsed = extractBraced(rest)
+						returnsInfo = [type: parsed.type, desc: parsed.remainder.replaceFirst(/^-\s*/, '').trim()]
+					} else if (line.startsWith('@type')) {
+						def parsed = extractBraced(line.substring('@type'.length()))
+						typeTag = parsed.type
+					} else if (!line.startsWith('@')) {
+						descLines << line
+					}
+				}
+
+				def description = descLines.join(' ')
+				def after = content.substring(endOffset).replaceFirst(/^\s+/, '')
+				def firstAfterLine = after.readLines() ? after.readLines()[0].trim() : ''
+
+				if (typedefInfo) {
+					typedefs << [
+						name: typedefInfo.name,
+						baseType: typedefInfo.type,
+						description: description ?: typedefInfo.desc,
+						properties: props,
+						file: relPath,
+						line: lineNum
+					]
+				} else if (callbackName) {
+					callbacks << [
+						name: callbackName,
+						description: description,
+						params: params,
+						returns: returnsInfo,
+						file: relPath,
+						line: lineNum
+					]
+				} else {
+					def fnMatch = (after =~ /^(?s)(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)/)
+					def varMatch = (firstAfterLine =~ /^(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)/)
+					if (fnMatch.find()) {
+						def sig = fnMatch.group(2).replaceAll(/\s+/, ' ').trim()
+						functions << [
+							name: fnMatch.group(1),
+							signature: sig,
+							description: description,
+							params: params,
+							returns: returnsInfo,
+							file: relPath,
+							line: lineNum
+						]
+					} else if (typeTag && varMatch.find()) {
+						constants << [
+							name: varMatch.group(1),
+							type: typeTag,
+							description: description,
+							file: relPath,
+							line: lineNum
+						]
+					}
+				}
+			}
+		}
+
+		def knownTypes = (typedefs.collect { it.name } + callbacks.collect { it.name }).findAll { it } as Set
+		def formatType = { String rawType ->
+			def safe = escHtml(rawType ?: 'any')
+			knownTypes.sort { -it.length() }.each { String t ->
+				safe = safe.replaceAll(/\b${Pattern.quote(t)}\b/, "<a href=\"#type-${t}\">${t}</a>")
+			}
+			return "<code>${safe}</code>"
+		}
+
+		def sb = new StringBuilder()
+		sb << """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSDoc Report — Catan Board Analyzer</title>
+<style>${sharedCss}</style>
+</head>
+<body>
+<nav>
+  <a class="back-link" href="../index.html">&larr; All Reports</a>
+  <div><strong style="color: var(--accent);">JSDoc Report</strong></div>
+  <h2>Type Definitions (${typedefs.size()})</h2>
+"""
+		typedefs.each { sb << "  <a href=\"#type-${escHtml(it.name)}\">${escHtml(it.name)}</a>\n" }
+		sb << "  <h2>Callbacks (${callbacks.size()})</h2>\n"
+		callbacks.each { sb << "  <a href=\"#type-${escHtml(it.name)}\">${escHtml(it.name)}</a>\n" }
+		sb << "  <h2>Constants (${constants.size()})</h2>\n"
+		constants.each { sb << "  <a href=\"#const-${escHtml(it.name)}\">${escHtml(it.name)}</a>\n" }
+		sb << "  <h2>Functions (${functions.size()})</h2>\n"
+		functions.each { sb << "  <a href=\"#fn-${escHtml(it.name)}\">${escHtml(it.name)}()</a>\n" }
+
+		sb << """</nav>
+<main>
+  <h1>JSDoc Report</h1>
+  <div class="summary">Scanned ${scannedFiles.size()} file(s): ${scannedFiles.collect { "<code>${escHtml(it)}</code>" }.join(', ')} &middot; ${typedefs.size()} typedefs, ${callbacks.size()} callbacks, ${constants.size()} constants, ${functions.size()} documented functions</div>
+"""
+
+		if (typedefs) {
+			sb << "  <section id=\"typedefs\"><h2>Type Definitions</h2>\n"
+			typedefs.each { t ->
+				sb << "    <div class=\"card\" id=\"type-${escHtml(t.name)}\">\n"
+				sb << "      <div class=\"card-header\"><h3>${escHtml(t.name)} <span class=\"loc\">&lt;${formatType(t.baseType)}&gt;</span></h3><span class=\"loc\">${escHtml(t.file)}:${t.line}</span></div>\n"
+				if (t.description) sb << "      <p class=\"desc\">${escHtml(t.description)}</p>\n"
+				if (t.properties) {
+					sb << "      <table><thead><tr><th>Property</th><th>Type</th><th>Description</th></tr></thead><tbody>\n"
+					t.properties.each { p ->
+						sb << "        <tr><td><code>${escHtml(p.name)}</code></td><td>${formatType(p.type)}</td><td>${escHtml(p.desc)}</td></tr>\n"
+					}
+					sb << "      </tbody></table>\n"
+				}
+				sb << "    </div>\n"
+			}
+			sb << "  </section>\n"
+		}
+
+		if (callbacks) {
+			sb << "  <section id=\"callbacks\"><h2>Callbacks</h2>\n"
+			callbacks.each { cb ->
+				sb << "    <div class=\"card\" id=\"type-${escHtml(cb.name)}\">\n"
+				sb << "      <div class=\"card-header\"><h3>${escHtml(cb.name)}</h3><span class=\"loc\">${escHtml(cb.file)}:${cb.line}</span></div>\n"
+				if (cb.description) sb << "      <p class=\"desc\">${escHtml(cb.description)}</p>\n"
+				if (cb.params) {
+					sb << "      <table><thead><tr><th>Param</th><th>Type</th><th>Description</th></tr></thead><tbody>\n"
+					cb.params.each { p ->
+						sb << "        <tr><td><code>${escHtml(p.name)}</code></td><td>${formatType(p.type)}</td><td>${escHtml(p.desc)}</td></tr>\n"
+					}
+					sb << "      </tbody></table>\n"
+				}
+				if (cb.returns) {
+					sb << "      <div class=\"returns\"><strong>Returns:</strong> ${formatType(cb.returns.type)} ${escHtml(cb.returns.desc)}</div>\n"
+				}
+				sb << "    </div>\n"
+			}
+			sb << "  </section>\n"
+		}
+
+		if (constants) {
+			sb << "  <section id=\"constants\"><h2>Constants</h2>\n"
+			constants.each { c ->
+				sb << "    <div class=\"card\" id=\"const-${escHtml(c.name)}\">\n"
+				sb << "      <div class=\"card-header\"><h3>${escHtml(c.name)} : ${formatType(c.type)}</h3><span class=\"loc\">${escHtml(c.file)}:${c.line}</span></div>\n"
+				if (c.description) sb << "      <p class=\"desc\">${escHtml(c.description)}</p>\n"
+				sb << "    </div>\n"
+			}
+			sb << "  </section>\n"
+		}
+
+		if (functions) {
+			sb << "  <section id=\"functions\"><h2>Functions</h2>\n"
+			functions.each { fn ->
+				sb << "    <div class=\"card\" id=\"fn-${escHtml(fn.name)}\">\n"
+				sb << "      <div class=\"card-header\"><h3>${escHtml(fn.name)}(${escHtml(fn.signature)})</h3><span class=\"loc\">${escHtml(fn.file)}:${fn.line}</span></div>\n"
+				if (fn.description) sb << "      <p class=\"desc\">${escHtml(fn.description)}</p>\n"
+				if (fn.params) {
+					sb << "      <table><thead><tr><th>Param</th><th>Type</th><th>Description</th></tr></thead><tbody>\n"
+					fn.params.each { p ->
+						sb << "        <tr><td><code>${escHtml(p.name)}</code></td><td>${formatType(p.type)}</td><td>${escHtml(p.desc)}</td></tr>\n"
+					}
+					sb << "      </tbody></table>\n"
+				}
+				if (fn.returns) {
+					sb << "      <div class=\"returns\"><strong>Returns:</strong> ${formatType(fn.returns.type)} ${escHtml(fn.returns.desc)}</div>\n"
+				}
+				sb << "    </div>\n"
+			}
+			sb << "  </section>\n"
+		}
+
+		sb << "</main>\n</body>\n</html>\n"
+
+		def reportFile = reportFileProvider.get().asFile
+		reportFile.setText(sb.toString(), 'UTF-8')
+		println "JSDoc report written to: ${reportFile.absolutePath}"
+	}
+}
+
+// ============================================================================
+// 3. OPENAPI HTML REPORT (Pure Gradle Offline — build/reports/openapi/index.html)
+// ============================================================================
+
+tasks.register('openApiReport') {
+	group = 'reporting'
+	description = 'Formats build/docs/openapi.json into a standalone offline HTML API report under build/reports/openapi/.'
+	dependsOn('generateOpenApiDocs')
+
+	def openApiJsonProvider = layout.buildDirectory.file('docs/openapi.json')
+	def reportDirProvider = layout.buildDirectory.dir('reports/openapi')
+	def reportFileProvider = layout.buildDirectory.file('reports/openapi/index.html')
+
+	inputs.file(openApiJsonProvider)
+	outputs.file(reportFileProvider)
+
+	doLast {
+		def jsonFile = openApiJsonProvider.get().asFile
+		if (!jsonFile.exists()) {
+			throw new GradleException("OpenAPI JSON not found at ${jsonFile.absolutePath}. Run generateOpenApiDocs first.")
+		}
+
+		def reportDir = reportDirProvider.get().asFile
+		reportDir.mkdirs()
+
+		def rawJson = jsonFile.getText('UTF-8')
+		def spec = new JsonSlurper().parseText(rawJson) as Map
+		def info = (spec.info ?: [:]) as Map
+		def servers = (spec.servers ?: []) as List
+		def paths = (spec.paths ?: [:]) as Map
+		def schemas = ((spec.components?.schemas) ?: [:]) as Map
+
+		def formatSchemaType
+		formatSchemaType = { Map schema ->
+			if (!schema) return '<code>any</code>'
+			if (schema['$ref']) {
+				def refName = schema['$ref'].toString().tokenize('/').last()
+				return "<code><a href=\"#schema-${escHtml(refName)}\">${escHtml(refName)}</a></code>"
+			}
+			if (schema.type == 'array' && schema.items instanceof Map) {
+				return "<code>array&lt;</code>${formatSchemaType(schema.items as Map)}<code>&gt;</code>"
+			}
+			def base = (schema.type ?: 'object').toString()
+			if (schema.format) {
+				base = "${base} (${schema.format})"
+			}
+			return "<code>${escHtml(base)}</code>"
+		}
+
+		def endpoints = []
+		def httpMethods = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options']
+		paths.each { pathKey, pathItem ->
+			if (!(pathItem instanceof Map)) return
+			pathItem.each { methodKey, op ->
+				def m = methodKey.toString().toLowerCase()
+				if (httpMethods.contains(m) && op instanceof Map) {
+					def id = "op-${m}-${pathKey.toString().replaceAll(/[^A-Za-z0-9]+/, '-').replaceAll(/^-|-$/, '')}"
+					endpoints << [
+						id: id,
+						method: m,
+						path: pathKey.toString(),
+						tags: (op.tags ?: ['default']) as List,
+						operationId: op.operationId ?: '',
+						summary: op.summary ?: '',
+						description: op.description ?: '',
+						parameters: (op.parameters ?: []) as List,
+						requestBody: op.requestBody,
+						responses: (op.responses ?: [:]) as Map
+					]
+				}
+			}
+		}
+
+		def title = info.title ?: 'OpenAPI Specification'
+		def version = info.version ?: 'v0'
+		def openApiVer = spec.openapi ?: '3.x'
+
+		def sb = new StringBuilder()
+		sb << """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenAPI Report — Catan Board Analyzer</title>
+<style>${sharedCss}</style>
+</head>
+<body>
+<nav>
+  <a class="back-link" href="../index.html">&larr; All Reports</a>
+  <div><strong style="color: var(--accent);">OpenAPI Report</strong></div>
+  <h2>Endpoints (${endpoints.size()})</h2>
+"""
+		endpoints.each { ep ->
+			sb << "  <a href=\"#${escHtml(ep.id)}\"><strong>${escHtml(ep.method.toUpperCase())}</strong> ${escHtml(ep.path)}</a>\n"
+		}
+		sb << "  <h2>Schemas (${schemas.size()})</h2>\n"
+		schemas.keySet().sort().each { schemaName ->
+			sb << "  <a href=\"#schema-${escHtml(schemaName)}\">${escHtml(schemaName)}</a>\n"
+		}
+		sb << """  <h2>Raw Spec</h2>
+  <a href="../../docs/openapi.json">openapi.json</a>
+</nav>
+<main>
+  <h1>${escHtml(title)} <span class="badge badge-info">${escHtml(version)}</span></h1>
+  <div class="summary">
+    OpenAPI <code>${escHtml(openApiVer)}</code> &middot;
+    ${endpoints.size()} endpoint(s), ${schemas.size()} schema(s)
+"""
+		if (servers) {
+			def serverLinks = servers.collect { "<code>${escHtml(it.url)}</code>" }.join(', ')
+			sb << "    &middot; Server: ${serverLinks}\n"
+		}
+		sb << "    &middot; <a href=\"../../docs/openapi.json\">Raw JSON</a>\n  </div>\n"
+
+		if (endpoints) {
+			sb << "  <section id=\"endpoints\"><h2>Endpoints</h2>\n"
+			endpoints.each { ep ->
+				def methodClass = "method-${ep.method}"
+				sb << """    <div class="card" id="${escHtml(ep.id)}">
+      <div class="card-header">
+        <h3><span class="method ${methodClass}">${escHtml(ep.method.toUpperCase())}</span><code>${escHtml(ep.path)}</code></h3>
+        <span class="loc">${escHtml(ep.operationId)}${ep.tags ? ' · ' + escHtml(ep.tags.join(', ')) : ''}</span>
+      </div>
+"""
+				if (ep.summary) sb << "      <p class=\"desc\"><strong>${escHtml(ep.summary)}</strong></p>\n"
+				if (ep.description) sb << "      <p class=\"desc\">${escHtml(ep.description)}</p>\n"
+
+				if (ep.parameters) {
+					sb << """      <table>
+        <thead><tr><th>Parameter</th><th>In</th><th>Type</th><th>Required</th><th>Default</th><th>Description</th></tr></thead>
+        <tbody>
+"""
+					ep.parameters.each { param ->
+						def pSchema = (param.schema ?: [:]) as Map
+						def defVal = pSchema.containsKey('default') ? "<code>${escHtml(pSchema.default)}</code>" : '—'
+						def reqBadge = param.required ? '<span class="badge badge-fixme">Yes</span>' : 'No'
+						sb << "          <tr><td><code>${escHtml(param.name)}</code></td><td>${escHtml(param['in'])}</td><td>${formatSchemaType(pSchema)}</td><td>${reqBadge}</td><td>${defVal}</td><td>${escHtml(param.description ?: '')}</td></tr>\n"
+					}
+					sb << "        </tbody>\n      </table>\n"
+				}
+
+				if (ep.requestBody instanceof Map) {
+					def rbContent = (ep.requestBody.content ?: [:]) as Map
+					sb << "      <div class=\"returns\"><strong>Request Body:</strong> "
+					sb << rbContent.collect { ct, media ->
+						"<code>${escHtml(ct)}</code> ${formatSchemaType((media?.schema ?: [:]) as Map)}"
+					}.join(', ')
+					sb << "</div>\n"
+				}
+
+				if (ep.responses) {
+					sb << """      <table>
+        <thead><tr><th style="width: 90px;">Status</th><th>Description</th><th>Content / Schema</th></tr></thead>
+        <tbody>
+"""
+					ep.responses.each { statusCode, resp ->
+						def rMap = (resp ?: [:]) as Map
+						def rContent = (rMap.content ?: [:]) as Map
+						def contentHtml = rContent ? rContent.collect { ct, media ->
+							"<code>${escHtml(ct)}</code> &rarr; ${formatSchemaType((media?.schema ?: [:]) as Map)}"
+						}.join('<br>') : '—'
+						def badgeCls = statusCode.toString().startsWith('2') ? 'badge-ok' : (statusCode.toString().startsWith('4') || statusCode.toString().startsWith('5') ? 'badge-err' : 'badge-info')
+						sb << "          <tr><td><span class=\"badge ${badgeCls}\">${escHtml(statusCode)}</span></td><td>${escHtml(rMap.description ?: '')}</td><td>${contentHtml}</td></tr>\n"
+					}
+					sb << "        </tbody>\n      </table>\n"
+				}
+
+				sb << "    </div>\n"
+			}
+			sb << "  </section>\n"
+		}
+
+		if (schemas) {
+			sb << "  <section id=\"schemas\"><h2>Component Schemas</h2>\n"
+			schemas.keySet().sort().each { schemaName ->
+				def schema = (schemas[schemaName] ?: [:]) as Map
+				def props = (schema.properties ?: [:]) as Map
+				def reqSet = (schema.required ?: []) as Set
+				sb << """    <div class="card" id="schema-${escHtml(schemaName)}">
+      <div class="card-header">
+        <h3>${escHtml(schemaName)}</h3>
+        <span class="loc">${escHtml(schema.type ?: 'object')} &middot; ${props.size()} field(s)</span>
+      </div>
+"""
+				if (schema.description) sb << "      <p class=\"desc\">${escHtml(schema.description)}</p>\n"
+				if (props) {
+					sb << """      <table>
+        <thead><tr><th>Field</th><th>Type</th><th>Details</th></tr></thead>
+        <tbody>
+"""
+					props.each { propName, propSchema ->
+						def ps = (propSchema ?: [:]) as Map
+						def details = []
+						if (reqSet.contains(propName)) details << '<span class="badge badge-fixme">required</span>'
+						if (ps.enum) details << 'Enum: ' + ps.enum.collect { "<code>${escHtml(it)}</code>" }.join(', ')
+						if (ps.description) details << escHtml(ps.description)
+						sb << "          <tr><td><code>${escHtml(propName)}</code></td><td>${formatSchemaType(ps)}</td><td>${details.join(' ')}</td></tr>\n"
+					}
+					sb << "        </tbody>\n      </table>\n"
+				}
+				sb << "    </div>\n"
+			}
+			sb << "  </section>\n"
+		}
+
+		def prettyJson = JsonOutput.prettyPrint(rawJson)
+		sb << """  <section id="raw-json">
+    <h2>Raw OpenAPI JSON</h2>
+    <details>
+      <summary>Show formatted openapi.json</summary>
+      <pre>${escHtml(prettyJson)}</pre>
+    </details>
+  </section>
+</main>
+</body>
+</html>
+"""
+
+		def reportFile = reportFileProvider.get().asFile
+		reportFile.setText(sb.toString(), 'UTF-8')
+		println "OpenAPI HTML report written to: ${reportFile.absolutePath}"
+	}
+}
+
+// ============================================================================
+// 4. UNIFIED REPORTS DASHBOARD & SINGLE CONVENIENCE TASK (allReports)
+// ============================================================================
+
+tasks.register('allReports') {
+	group = 'reporting'
+	description = 'Runs tests and generates all project reports plus a unified offline dashboard at build/reports/index.html.'
+	dependsOn('test', 'todoReport', 'jsdocReport', 'openApiReport')
+
+	def reportsDirProvider = layout.buildDirectory.dir('reports')
+	def dashboardFileProvider = layout.buildDirectory.file('reports/index.html')
+	def testResultsDirProvider = layout.buildDirectory.dir('test-results/test')
+	def openApiJsonProvider = layout.buildDirectory.file('docs/openapi.json')
+	def todoMdProvider = layout.buildDirectory.file('reports/todo/todo-report.md')
+	def jsdocHtmlProvider = layout.buildDirectory.file('reports/jsdoc/index.html')
+	def profileDirProvider = layout.buildDirectory.dir('reports/profile')
+	def projectNameVal = project.name
+	def projectVersionVal = project.version.toString()
+
+	outputs.file(dashboardFileProvider)
+	outputs.upToDateWhen { false }
+
+	doLast {
+		def reportsDir = reportsDirProvider.get().asFile
+		reportsDir.mkdirs()
+
+		// 1. Summarize JUnit XML test results
+		int totalTests = 0
+		int totalFailures = 0
+		int totalErrors = 0
+		int totalSkipped = 0
+		double totalTime = 0.0
+		def testResultsDir = testResultsDirProvider.get().asFile
+		if (testResultsDir.exists()) {
+			testResultsDir.listFiles()?.findAll { it.name.startsWith('TEST-') && it.name.endsWith('.xml') }?.each { File xmlFile ->
+				def suite = new XmlSlurper().parse(xmlFile)
+				totalTests += (suite.@tests.text() ?: '0') as int
+				totalFailures += (suite.@failures.text() ?: '0') as int
+				totalErrors += (suite.@errors.text() ?: '0') as int
+				totalSkipped += (suite.@skipped.text() ?: '0') as int
+				totalTime += (suite.@time.text() ?: '0') as double
+			}
+		}
+		int failedTotal = totalFailures + totalErrors
+		def testBadge = failedTotal == 0
+			? "<span class=\"badge badge-ok\">${totalTests} passed</span>"
+			: "<span class=\"badge badge-err\">${failedTotal} failed / ${totalTests} total</span>"
+		def testSummary = totalTests > 0
+			? "${totalTests} test(s) executed (${totalTests - failedTotal - totalSkipped} passed, ${failedTotal} failed, ${totalSkipped} skipped) in ${String.format('%.2f', totalTime)}s."
+			: 'JUnit 5 HTML and XML test execution results.'
+
+		// 2. Summarize TODO / FIXME counts
+		int todoCount = 0
+		int fixmeCount = 0
+		def todoMdFile = todoMdProvider.get().asFile
+		if (todoMdFile.exists()) {
+			todoMdFile.readLines('UTF-8').each { String l ->
+				if (l.startsWith('- **[TODO]**')) todoCount++
+				else if (l.startsWith('- **[FIXME]**')) fixmeCount++
+			}
+		}
+		def todoBadge = "<span class=\"badge badge-todo\">TODO: ${todoCount}</span> <span class=\"badge badge-fixme\">FIXME: ${fixmeCount}</span>"
+
+		// 3. Summarize OpenAPI JSON
+		int endpointCount = 0
+		int schemaCount = 0
+		def openApiFile = openApiJsonProvider.get().asFile
+		if (openApiFile.exists()) {
+			def spec = new JsonSlurper().parseText(openApiFile.getText('UTF-8')) as Map
+			def paths = (spec.paths ?: [:]) as Map
+			def httpMethods = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options']
+			paths.each { _, item ->
+				if (item instanceof Map) {
+					endpointCount += item.keySet().count { httpMethods.contains(it.toString().toLowerCase()) }
+				}
+			}
+			schemaCount = ((spec.components?.schemas) ?: [:]).size()
+		}
+		def openApiBadge = "<span class=\"badge badge-info\">${endpointCount} endpoint(s) &middot; ${schemaCount} schema(s)</span>"
+
+		// 4. Summarize JSDoc HTML
+		def jsdocSummaryText = 'Frontend JavaScript types, callbacks, constants, and functions.'
+		def jsdocHtmlFile = jsdocHtmlProvider.get().asFile
+		if (jsdocHtmlFile.exists()) {
+			def m = (jsdocHtmlFile.getText('UTF-8') =~ /<div class="summary">(.*?)<\/div>/)
+			if (m.find()) {
+				jsdocSummaryText = m.group(1).replaceAll(/<[^>]+>/, '').replace('&middot;', '·')
+			}
+		}
+
+		// 5. Find latest Gradle build profile (if run with --profile)
+		def profileDir = profileDirProvider.get().asFile
+		def latestProfile = profileDir.exists()
+			? profileDir.listFiles()?.findAll { it.name.endsWith('.html') }?.sort { -it.lastModified() }?.find()
+			: null
+
+		def generatedAt = ZonedDateTime.now().format(DateTimeFormatter.ofPattern('yyyy-MM-dd HH:mm:ss z'))
+
+		def sb = new StringBuilder()
+		sb << """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reports Dashboard — Catan Board Analyzer</title>
+<style>${sharedCss}</style>
+</head>
+<body class="dashboard">
+<main>
+  <h1>Catan Board Analyzer — Reports Dashboard</h1>
+  <div class="summary">
+    Project <code>${escHtml(projectNameVal)}</code> (<code>${escHtml(projectVersionVal)}</code>) &middot;
+    Generated ${escHtml(generatedAt)} via <code>./gradlew allReports</code>
+  </div>
+
+  <div class="grid">
+    <div class="report-card">
+      <div>
+        <div class="card-header">
+          <h2>Test Results</h2>
+          ${testBadge}
+        </div>
+        <p>${escHtml(testSummary)}</p>
+      </div>
+      <div class="card-actions">
+        <a class="btn" href="tests/test/index.html">Open Test Report</a>
+        <a class="btn btn-secondary" href="../test-results/test/">JUnit XML</a>
+      </div>
+    </div>
+
+    <div class="report-card">
+      <div>
+        <div class="card-header">
+          <h2>OpenAPI / REST Docs</h2>
+          ${openApiBadge}
+        </div>
+        <p>Offline standalone HTML API reference generated from Springdoc OpenAPI specification, including endpoint parameters and schemas.</p>
+      </div>
+      <div class="card-actions">
+        <a class="btn" href="openapi/index.html">Open OpenAPI Report</a>
+        <a class="btn btn-secondary" href="../docs/openapi.json">Raw JSON</a>
+      </div>
+    </div>
+
+    <div class="report-card">
+      <div>
+        <div class="card-header">
+          <h2>JSDoc Report</h2>
+          <span class="badge badge-info">Offline HTML</span>
+        </div>
+        <p>${escHtml(jsdocSummaryText)}</p>
+      </div>
+      <div class="card-actions">
+        <a class="btn" href="jsdoc/index.html">Open JSDoc Report</a>
+      </div>
+    </div>
+
+    <div class="report-card">
+      <div>
+        <div class="card-header">
+          <h2>TODO &amp; FIXME Report</h2>
+          <span>${todoBadge}</span>
+        </div>
+        <p>Scans all Java, HTML, CSS, and JavaScript source files under <code>src/</code> for tracked action items.</p>
+      </div>
+      <div class="card-actions">
+        <a class="btn" href="todo/index.html">Open TODO Report</a>
+        <a class="btn btn-secondary" href="todo/todo-report.md">Markdown</a>
+      </div>
+    </div>
+"""
+
+		if (latestProfile) {
+			sb << """    <div class="report-card">
+      <div>
+        <div class="card-header">
+          <h2>Build Profile</h2>
+          <span class="badge badge-info">Gradle</span>
+        </div>
+        <p>Latest Gradle task execution timing breakdown (<code>${escHtml(latestProfile.name)}</code>).</p>
+      </div>
+      <div class="card-actions">
+        <a class="btn" href="profile/${escHtml(latestProfile.name)}">Open Latest Profile</a>
+      </div>
+    </div>
+"""
+		} else {
+			sb << """    <div class="report-card">
+      <div>
+        <div class="card-header">
+          <h2>Build Profile</h2>
+          <span class="badge badge-info">Optional</span>
+        </div>
+        <p>Run <code>./gradlew allReports --profile</code> to also generate a Gradle build timing profile under <code>build/reports/profile/</code>.</p>
+      </div>
+    </div>
+"""
+		}
+
+		sb << """  </div>
+
+  <section>
+    <h2>Report Locations</h2>
+    <div class="card">
+      <table>
+        <thead><tr><th>Report</th><th>Task</th><th>Path</th></tr></thead>
+        <tbody>
+          <tr><td>Unified Dashboard</td><td><code>./gradlew allReports</code></td><td><code>build/reports/index.html</code></td></tr>
+          <tr><td>Test Report (HTML)</td><td><code>./gradlew test</code></td><td><code>build/reports/tests/test/index.html</code></td></tr>
+          <tr><td>Test Results (XML)</td><td><code>./gradlew test</code></td><td><code>build/test-results/test/TEST-*.xml</code></td></tr>
+          <tr><td>OpenAPI Report (HTML)</td><td><code>./gradlew openApiReport</code></td><td><code>build/reports/openapi/index.html</code></td></tr>
+          <tr><td>OpenAPI Spec (JSON)</td><td><code>./gradlew generateOpenApiDocs</code></td><td><code>build/docs/openapi.json</code></td></tr>
+          <tr><td>JSDoc Report (HTML)</td><td><code>./gradlew jsdocReport</code></td><td><code>build/reports/jsdoc/index.html</code></td></tr>
+          <tr><td>TODO Report (HTML &amp; MD)</td><td><code>./gradlew todoReport</code></td><td><code>build/reports/todo/index.html</code> &amp; <code>todo-report.md</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+</body>
+</html>
+"""
+
+		def dashboardFile = dashboardFileProvider.get().asFile
+		dashboardFile.setText(sb.toString(), 'UTF-8')
+		println "Unified reports dashboard written to: ${dashboardFile.absolutePath}"
+	}
+}

@@ -70,14 +70,21 @@ Pull Request titles must also start with the **exact same label** as the source 
 ## 4. Signed Commits & Branch Protection
 
 * **Signed Commits Required:** All commits merged into `main` must carry a valid **Verified** SSH or GPG signature (`git config --global commit.gpgsign true`).
-* **Pull Requests Only:** Direct pushes to `main` are blocked. Open a Pull Request from your `<label>/<issue>` branch and ensure the `validate-labels` status check passes before merging.
+* **Pull Requests Only:** Direct pushes to `main` are blocked. Open a Pull Request from your `<label>/<issue>` branch and ensure all required status checks pass before merging.
 
 ---
 
-## 5. Local Setup (One-Time)
+## 5. Pre-PR Verification & Automated Checks
 
-Enable the repository's local Git hook so invalid branch names or commit messages are caught immediately before pushing:
-
-```powershell
-git config core.hooksPath .githooks
-```
+* **Run Tests & Reports Locally:** Before opening a Pull Request, run the consolidated Gradle task *(use `.\gradlew.bat` on Windows)*:
+  ```bash
+  ./gradlew allReports
+  ```
+  This executes the JUnit 5 test suite and updates the unified offline dashboard at `build/reports/index.html` (Test, OpenAPI, JSDoc, and TODO reports).
+* **Frontend JS Syntax Check *(optional, if Node.js is installed)*:** When editing `app.js`, you can verify syntax without executing browser code:
+  ```bash
+  node --check src/main/resources/static/js/app.js
+  ```
+* **Automated GitHub Security Checks:**
+  * **CodeQL (`.github/workflows/codeql.yml`):** Automatically scans Java (`java-kotlin`) and JavaScript (`javascript-typescript`) on Pull Requests and pushes to `main`.
+  * **Dependabot (`.github/dependabot.yml`):** Opens weekly dependency update Pull Requests using the repository's `chore:` (Gradle) and `ci:` (GitHub Actions) prefixes.
