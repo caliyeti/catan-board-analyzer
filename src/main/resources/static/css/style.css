@@ -264,13 +264,13 @@ canvas {
   background: var(--terrain-swatch-sea);
 }
 
-/* Harbor button swatches */
+/* Harbor button swatches (Catan port pentagon matching getHarborPolygon in app.js) */
 .harbor-swatch {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
+  width: 18px;
+  height: 11px;
   display: inline-block;
   flex-shrink: 0;
+  clip-path: polygon(50% 0%, 80% 33.3%, 100% 100%, 0% 100%, 20% 33.3%);
 }
 
 .harbor-btn[data-harbor="GENERIC"] .harbor-swatch {
