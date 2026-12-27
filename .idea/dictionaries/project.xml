@@ -8,10 +8,10 @@
       <w>coord</w>
       <w>display-name</w>
       <w>hexRadius</w>
-      <w>hextile</w>
       <w>hexTile</w>
-      <w>hextiles</w>
       <w>hexTiles</w>
+      <w>hextile</w>
+      <w>hextiles</w>
     </words>
   </dictionary>
 </component>

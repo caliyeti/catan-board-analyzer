@@ -1,0 +1,27 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Docker - Dev (Debug)" type="docker-deploy" factoryName="dockerfile" server-name="Docker">
+    <deployment type="dockerfile">
+      <settings>
+        <option name="imageTag" value="catan-board-analyzer:dev-local" />
+        <option name="containerName" value="catan-board-analyzer-dev" />
+        <option name="sourceFilePath" value="Dockerfile" />
+        <option name="commandLineOptions" value="--rm -e SPRING_PROFILES_ACTIVE=dev -e JAVA_TOOL_OPTIONS=&quot;-XX:MaxRAMPercentage=75.0 -XX:+UseSerialGC -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005&quot;" />
+        <option name="portBindings">
+          <list>
+            <DockerPortBindingImpl>
+              <option name="containerPort" value="8080" />
+              <option name="hostPort" value="8080" />
+              <option name="bindingProtocol" value="tcp" />
+            </DockerPortBindingImpl>
+            <DockerPortBindingImpl>
+              <option name="containerPort" value="5005" />
+              <option name="hostPort" value="5005" />
+              <option name="bindingProtocol" value="tcp" />
+            </DockerPortBindingImpl>
+          </list>
+        </option>
+      </settings>
+    </deployment>
+    <method v="2" />
+  </configuration>
+</component>
