@@ -227,13 +227,13 @@ canvas {
   text-align: left;
 }
 
-/* Terrain button swatches */
+/* Terrain button swatches (pointy-top regular hexagon) */
 .terrain-swatch {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
+  width: 16px;
+  height: 18px;
   display: inline-block;
   flex-shrink: 0;
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
 }
 
 .terrain-btn[data-terrain="FOREST"] .terrain-swatch {
