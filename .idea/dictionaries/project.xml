@@ -1,11 +1,17 @@
 <component name="ProjectDictionaryState">
   <dictionary name="project">
     <words>
+      <w>adjacencies</w>
       <w>caliyeti</w>
       <w>catan</w>
       <w>catanboardanalyzer</w>
+      <w>coord</w>
+      <w>display-name</w>
       <w>hexRadius</w>
+      <w>hextile</w>
+      <w>hexTile</w>
       <w>hextiles</w>
+      <w>hexTiles</w>
     </words>
   </dictionary>
 </component>
