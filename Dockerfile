@@ -1,5 +1,5 @@
-# Stage 1: Build the Spring Boot fat JAR with JDK 21
-FROM eclipse-temurin:21-jdk-alpine AS builder
+# Stage 1: Build the Spring Boot fat JAR with JDK 25
+FROM eclipse-temurin:25-jdk-alpine AS builder
 
 WORKDIR /workspace
 
@@ -14,8 +14,8 @@ COPY src ./src
 
 RUN ./gradlew bootJar --no-daemon -x test
 
-# Stage 2: Slim non-root JRE 21 runtime image (optimized for Cloud Run)
-FROM eclipse-temurin:21-jre-alpine AS runtime
+# Stage 2: Slim non-root JRE 25 runtime image (optimized for Cloud Run)
+FROM eclipse-temurin:25-jre-alpine AS runtime
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
