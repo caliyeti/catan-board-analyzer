@@ -1,3 +1,8 @@
+server:
+  request:
+    header:
+      forwarded:
+        strategy: framework
 spring:
   thymeleaf:
     cache: true
