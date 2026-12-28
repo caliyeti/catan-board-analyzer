@@ -12,8 +12,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  GCP_PROJECT_ID: catanboardanalyzer
-  GCP_PROJECT_NUMBER: "675536624970"
   GCP_REGION: us-central1
   AR_REPOSITORY: catan-board-analyzer
   CLOUD_RUN_SERVICE: catan-board-analyzer
@@ -66,8 +64,7 @@ jobs:
     if: >-
       ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       github.event_name == 'workflow_dispatch') &&
-      vars.GCP_WIF_PROVIDER != '' &&
-      vars.GCP_SERVICE_ACCOUNT != ''
+      vars.ENABLE_CLOUD_RUN_DEPLOY == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -81,8 +78,8 @@ jobs:
         id: gcp-token
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
           token_format: "access_token"
 
       - name: Log in to Google Artifact Registry
@@ -101,16 +98,16 @@ jobs:
           context: .
           push: true
           tags: |
-            ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.AR_REPOSITORY }}/${{ env.CLOUD_RUN_SERVICE }}:${{ github.sha }}
-            ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.AR_REPOSITORY }}/${{ env.CLOUD_RUN_SERVICE }}:latest
+            ${{ env.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.AR_REPOSITORY }}/${{ env.CLOUD_RUN_SERVICE }}:${{ github.sha }}
+            ${{ env.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.AR_REPOSITORY }}/${{ env.CLOUD_RUN_SERVICE }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Authenticate to Google Cloud (Credentials for Cloud Run)
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
 
       - name: Deploy to Google Cloud Run
         id: deploy
@@ -118,7 +115,7 @@ jobs:
         with:
           service: ${{ env.CLOUD_RUN_SERVICE }}
           region: ${{ env.GCP_REGION }}
-          image: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.AR_REPOSITORY }}/${{ env.CLOUD_RUN_SERVICE }}:${{ github.sha }}
+          image: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.AR_REPOSITORY }}/${{ env.CLOUD_RUN_SERVICE }}:${{ github.sha }}
           env_vars: SPRING_PROFILES_ACTIVE=prod
           flags: --allow-unauthenticated --min-instances=0 --max-instances=2 --memory=512Mi --cpu=1
 

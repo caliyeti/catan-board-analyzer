@@ -290,18 +290,18 @@ Make sure **Docker Desktop** (Windows/macOS) or the **Docker Engine** (Linux) is
   * Runs `./gradlew bootJar allReports --no-daemon`.
   * Publishes `catan-board-analyzer-jar` (`build/libs/app.jar`), `reports-dashboard` (`build/reports/`), and `openapi-spec` (`build/docs/openapi.json`) as downloadable GitHub Actions artifacts (14-day retention).
 * **Container Publishing & Cloud Run Deployment (on push to `main` or manual dispatch):**
-  * Authenticates to Google Cloud (`catanboardanalyzer`) via keyless **Workload Identity Federation**.
-  * Builds and pushes the slim Alpine JRE 21 image to **Google Artifact Registry** (`us-central1-docker.pkg.dev/catanboardanalyzer/catan-board-analyzer/catan-board-analyzer`).
+  * Authenticates to Google Cloud via keyless **Workload Identity Federation**.
+  * Builds and pushes the slim Alpine JRE 21 image to **Google Artifact Registry** (`us-central1-docker.pkg.dev/<GCP_PROJECT_ID>/catan-board-analyzer/catan-board-analyzer`).
   * Deploys to **Google Cloud Run** (`us-central1`, `min-instances=0`, `max-instances=2`, `512Mi` RAM, `SPRING_PROFILES_ACTIVE=prod`) and verifies `/actuator/health`.
-  * Automatically activates once the two GitHub repository variables (`GCP_WIF_PROVIDER` and `GCP_SERVICE_ACCOUNT`) are configured under **Settings → Secrets and variables → Actions → Variables**.
+  * Automatically activates once the three GitHub **Repository Secrets** (`GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, `GCP_SERVICE_ACCOUNT`) and one **Repository Variable** (`ENABLE_CLOUD_RUN_DEPLOY=true`) are configured under **Settings → Secrets and variables → Actions**.
 
 ### One-Time Google Cloud Setup (Cloud Shell)
 
 Run the following in [Google Cloud Shell](https://shell.cloud.google.com/) to configure Artifact Registry (with a 2-image cleanup policy to stay within the 0.5 GB free tier) and keyless Workload Identity Federation for `caliyeti/catan-board-analyzer`:
 
 ```bash
-export PROJECT_ID="catanboardanalyzer"
-export PROJECT_NUMBER="675536624970"
+export PROJECT_ID="<YOUR_GCP_PROJECT_ID>"
+export PROJECT_NUMBER="<YOUR_GCP_PROJECT_NUMBER>"
 export REGION="us-central1"
 export REPO_NAME="catan-board-analyzer"
 export GITHUB_REPO="caliyeti/catan-board-analyzer"
@@ -371,9 +371,13 @@ gcloud iam service-accounts add-iam-policy-binding "${SA_EMAIL}" \
   --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github-pool/attribute.repository/${GITHUB_REPO}"
 ```
 
-Then add these two **Repository Variables** in GitHub (**Settings → Secrets and variables → Actions → Variables**):
-* **`GCP_WIF_PROVIDER`:** `projects/675536624970/locations/global/workloadIdentityPools/github-pool/providers/github-provider`
-* **`GCP_SERVICE_ACCOUNT`:** `github-deployer@catanboardanalyzer.iam.gserviceaccount.com`
+Then configure GitHub under **Settings → Secrets and variables → Actions**:
+* **Repository Secrets** *(masked in public Actions logs)*:
+  * **`GCP_PROJECT_ID`:** `<YOUR_GCP_PROJECT_ID>`
+  * **`GCP_WIF_PROVIDER`:** `projects/<YOUR_GCP_PROJECT_NUMBER>/locations/global/workloadIdentityPools/github-pool/providers/github-provider`
+  * **`GCP_SERVICE_ACCOUNT`:** `github-deployer@<YOUR_GCP_PROJECT_ID>.iam.gserviceaccount.com`
+* **Repository Variable:**
+  * **`ENABLE_CLOUD_RUN_DEPLOY`:** `true`
 
 ## Reference Documentation
 
