@@ -53,6 +53,7 @@ Architecture, API reference, developer setup, debugging, reporting, CI/CD, and c
 * [Branch Naming, Commit & PR Rules](CONTRIBUTING.md#1-branch-naming-convention)
 * [Tech Stack, Project Structure & API Overview](CONTRIBUTING.md#5-architecture-project-structure--api-overview)
 * [Spring Profiles, Debug Mode, Packaged JAR & Docker Dev](CONTRIBUTING.md#6-local-development--spring-profiles)
+* [Code Formatting (`google-java-format`) & IntelliJ IDEA Setup](CONTRIBUTING.md#code-formatting-google-java-format-in-intellij-idea)
 * [IntelliJ IDEA Run Configurations](CONTRIBUTING.md#intellij-idea-run-configurations)
 * [Reports, OpenAPI / Swagger UI & Diagnostics](CONTRIBUTING.md#7-reports--api-documentation)
 * [Pre-PR Checks, CI/CD & Security](CONTRIBUTING.md#8-pre-pr-verification-cicd--security)

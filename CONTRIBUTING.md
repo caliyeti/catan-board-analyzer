@@ -217,6 +217,28 @@ Make sure **Docker Desktop** (Windows/macOS) or the **Docker Engine** (Linux) is
    * **View logs (detached mode):** `docker logs -f catan-board-analyzer`
    * **Stop container (detached mode):** `docker stop catan-board-analyzer`
 
+### Code Formatting (`google-java-format` in IntelliJ IDEA)
+
+Java source files follow the **Google Java Style** using **[google-java-format](https://github.com/google/google-java-format)**. Shared per-project IntelliJ code-style settings (2-space indentation, 4-space continuation indent, 100-character line limit) are already checked in under `.idea/codeStyles/`.
+
+To apply exact `google-java-format` formatting in IntelliJ IDEA:
+
+1. **Install the plugin:** Open **Settings / Preferences → Plugins → Marketplace**, install **`google-java-format`**, and restart IntelliJ IDEA.
+2. **Enable for this project:** Go to **Settings / Preferences → google-java-format Settings**, check **Enable google-java-format**, and keep **Default Google Java style** selected.
+3. **Configure IntelliJ VM options *(if prompted on JDK 16+ runtimes)*:** Open **Help → Edit Custom VM Options...**, add the `jdk.compiler` exports required by the [google-java-format IntelliJ setup](https://github.com/google/google-java-format#intellij-jre-config), and restart IntelliJ IDEA:
+   ```text
+   --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED
+   --add-exports=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED
+   --add-exports=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED
+   --add-exports=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED
+   --add-exports=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED
+   --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED
+   ```
+4. **Apply formatting to the project:**
+   * **Single file or selection:** Press `Ctrl+Alt+L` (Windows/Linux) or `Cmd+Option+L` (macOS), or use **Code → Reformat Code** *(the plugin automatically replaces IntelliJ's Java formatter and import optimizer)*.
+   * **Entire Java source tree:** Right-click `src/` in the Project tool window → **Reformat Code** (`Ctrl+Alt+L` / `Cmd+Option+L`).
+   * **Format automatically on save *(recommended)*:** Enable **Settings / Preferences → Tools → Actions on Save → Reformat code** and **Optimize imports**.
+
 ### IntelliJ IDEA Run Configurations
 
 Shared run configurations are included under `.idea/runConfigurations/`:
@@ -372,3 +394,4 @@ node --check src/main/resources/static/js/app.js
 * [Spring Web MVC](https://docs.spring.io/spring-boot/4.2.1/reference/web/servlet.html)
 * [Thymeleaf](https://docs.spring.io/spring-boot/4.2.1/reference/web/servlet.html#web.servlet.spring-mvc.template-engines)
 * [SpringDoc OpenAPI](https://springdoc.org/)
+* [google-java-format](https://github.com/google/google-java-format)
