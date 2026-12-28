@@ -253,7 +253,7 @@ node --check src/main/resources/static/js/app.js
 * **Dependency Tree:** Run `./gradlew dependencies` to inspect resolved compile and runtime dependencies in the terminal.
 * **Gradle Build Scan:** Run `./gradlew build --scan` to publish an interactive build scan to [scans.gradle.com](https://scans.gradle.com).
 
-## Artifact Publishing & Hosting (Google Cloud Run)
+## Docker
 
 ### Build & Run Locally with Docker
 
@@ -283,97 +283,6 @@ Make sure **Docker Desktop** (Windows/macOS) or the **Docker Engine** (Linux) is
    * **Health check:** `http://localhost:8080/actuator/health` *(returns `{"status":"UP"}`)*
    * **View logs (detached mode):** `docker logs -f catan-board-analyzer`
    * **Stop container (detached mode):** `docker stop catan-board-analyzer`
-
-### GitHub Actions CI/CD (`.github/workflows/deploy.yml`)
-
-* **Artifact Publishing (on every PR & push to `main`):**
-  * Runs `./gradlew bootJar allReports --no-daemon`.
-  * Publishes `catan-board-analyzer-jar` (`build/libs/app.jar`), `reports-dashboard` (`build/reports/`), and `openapi-spec` (`build/docs/openapi.json`) as downloadable GitHub Actions artifacts (14-day retention).
-* **Container Publishing & Cloud Run Deployment (on push to `main` or manual dispatch):**
-  * Authenticates to Google Cloud (`catanboardanalyzer`) via keyless **Workload Identity Federation**.
-  * Builds and pushes the slim Alpine JRE 21 image to **Google Artifact Registry** (`us-central1-docker.pkg.dev/catanboardanalyzer/catan-board-analyzer/catan-board-analyzer`).
-  * Deploys to **Google Cloud Run** (`us-central1`, `min-instances=0`, `max-instances=2`, `512Mi` RAM, `SPRING_PROFILES_ACTIVE=prod`) and verifies `/actuator/health`.
-  * Automatically activates once the two GitHub repository variables (`GCP_WIF_PROVIDER` and `GCP_SERVICE_ACCOUNT`) are configured under **Settings → Secrets and variables → Actions → Variables**.
-
-### One-Time Google Cloud Setup (Cloud Shell)
-
-Run the following in [Google Cloud Shell](https://shell.cloud.google.com/) to configure Artifact Registry (with a 2-image cleanup policy to stay within the 0.5 GB free tier) and keyless Workload Identity Federation for `caliyeti/catan-board-analyzer`:
-
-```bash
-export PROJECT_ID="catanboardanalyzer"
-export PROJECT_NUMBER="675536624970"
-export REGION="us-central1"
-export REPO_NAME="catan-board-analyzer"
-export GITHUB_REPO="caliyeti/catan-board-analyzer"
-export SA_NAME="github-deployer"
-export SA_EMAIL="${SA_NAME}@${PROJECT_ID}.iam.gserviceaccount.com"
-
-gcloud config set project "${PROJECT_ID}"
-
-# 1. Enable required APIs
-gcloud services enable \
-  run.googleapis.com \
-  artifactregistry.googleapis.com \
-  iamcredentials.googleapis.com
-
-# 2. Create Artifact Registry Docker repository
-gcloud artifacts repositories create "${REPO_NAME}" \
-  --repository-format=docker \
-  --location="${REGION}" \
-  --description="Catan Board Analyzer container images"
-
-# 3. Keep only the 2 most recent images to stay comfortably within the 0.5 GB free tier
-cat <<'EOF' > /tmp/ar-cleanup-policy.json
-[
-  {
-    "name": "delete-old-images",
-    "action": { "type": "Delete" },
-    "condition": { "tagState": "ANY", "olderThan": "86400s" }
-  },
-  {
-    "name": "keep-latest-2",
-    "action": { "type": "Keep" },
-    "mostRecentVersions": { "keepCount": 2 }
-  }
-]
-EOF
-gcloud artifacts repositories set-cleanup-policies "${REPO_NAME}" \
-  --location="${REGION}" \
-  --policy=/tmp/ar-cleanup-policy.json \
-  --no-dry-run
-
-# 4. Create deployer Service Account and grant least-privilege roles
-gcloud iam service-accounts create "${SA_NAME}" \
-  --display-name="GitHub Actions Cloud Run Deployer"
-
-for ROLE in roles/run.admin roles/artifactregistry.writer roles/iam.serviceAccountUser; do
-  gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
-    --member="serviceAccount:${SA_EMAIL}" \
-    --role="${ROLE}"
-done
-
-# 5. Create Workload Identity Pool & GitHub OIDC Provider
-gcloud iam workload-identity-pools create "github-pool" \
-  --location="global" \
-  --display-name="GitHub Actions Pool"
-
-gcloud iam workload-identity-pools providers create-oidc "github-provider" \
-  --location="global" \
-  --workload-identity-pool="github-pool" \
-  --display-name="GitHub Actions Provider" \
-  --issuer-uri="https://token.actions.githubusercontent.com" \
-  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
-  --attribute-condition="assertion.repository=='${GITHUB_REPO}'"
-
-# 6. Allow only this GitHub repository to impersonate the deployer service account
-gcloud iam service-accounts add-iam-policy-binding "${SA_EMAIL}" \
-  --role="roles/iam.workloadIdentityUser" \
-  --member="principalSet://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/github-pool/attribute.repository/${GITHUB_REPO}"
-```
-
-Then add these two **Repository Variables** in GitHub (**Settings → Secrets and variables → Actions → Variables**):
-* **`GCP_WIF_PROVIDER`:** `projects/675536624970/locations/global/workloadIdentityPools/github-pool/providers/github-provider`
-* **`GCP_SERVICE_ACCOUNT`:** `github-deployer@catanboardanalyzer.iam.gserviceaccount.com`
 
 ## Reference Documentation
 
