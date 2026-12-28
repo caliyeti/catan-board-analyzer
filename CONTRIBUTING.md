@@ -86,6 +86,6 @@ Pull Request titles must also start with the **exact same label** as the source 
   node --check src/main/resources/static/js/app.js
   ```
 * **Automated GitHub CI/CD & Security Checks:**
-  * **Build, Publish Artifacts & Deploy (`.github/workflows/deploy.yml`):** Runs `./gradlew bootJar allReports` and uploads the JAR, reports dashboard, and OpenAPI spec as workflow artifacts on every Pull Request; publishes the Docker image to Google Artifact Registry and deploys to Google Cloud Run on merge to `main`.
+  * **Build, Publish Artifacts & Deploy (`.github/workflows/deploy.yml`):** Runs `./gradlew bootJar allReports`, verifies the `Dockerfile` image builds cleanly, and uploads the JAR, reports dashboard, and OpenAPI spec as workflow artifacts on every Pull Request; publishes the Docker image to Google Artifact Registry and deploys to Google Cloud Run on merge to `main`.
   * **CodeQL (`.github/workflows/codeql.yml`):** Automatically scans Java (`java-kotlin`) and JavaScript (`javascript-typescript`) on Pull Requests and pushes to `main`.
   * **Dependabot (`.github/dependabot.yml`):** Opens weekly dependency update Pull Requests using the repository's `chore:` (Gradle & Docker) and `ci:` (GitHub Actions) prefixes.
