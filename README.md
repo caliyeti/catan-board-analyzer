@@ -2,6 +2,8 @@
 
 An interactive **CATAN** board generator and analyzer built with **Java 25**, **Spring Boot**, and a **Vanilla JS / HTML5 `<canvas>`** frontend. Generate randomized boards, customize terrain hexes, number tokens, and harbors, and inspect tiles, paths, intersections, and harbors across Base Game scenarios (with expansion support planned).
 
+**Live App:** [catanboardanalyzer.caliyeti.com](https://catanboardanalyzer.caliyeti.com)
+
 ## Features
 
 - **Interactive Hex Board Editor:** Click to select, inspect, and edit individual hex tiles (`FOREST`, `PASTURE`, `FIELDS`, `HILLS`, `MOUNTAINS`, `DESERT`, `SEA`), number tokens (`2`–`12` or remove), intersections, paths (`INLAND`, `COASTAL`, `SEA`, `RIVER`), and pentagon harbors (`3:1` generic and `2:1` resource harbors on coastal paths).
