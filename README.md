@@ -19,6 +19,7 @@ An interactive **CATAN** board generator and analyzer built with **Java 25**, **
 * **JDK 25** installed (or let Gradle's Java toolchain provision it automatically)
 * **Gradle:** No global installation required—use the included Gradle wrapper (`./gradlew` on macOS/Linux or `.\gradlew.bat` on Windows)
 * **Docker *(optional)*:** Needed only to build and run the container image locally
+* **Node.js / npm *(optional)*:** Needed only for optional local JavaScript syntax checks (`node --check src/main/resources/static/js/app.js`) or external JSDoc tooling (`./gradlew jsdocReport` runs in pure Gradle without Node.js)
 
 ### Run Locally with Gradle
 
