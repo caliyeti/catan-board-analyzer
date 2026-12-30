@@ -121,7 +121,11 @@ catan-board-analyzer/
 │   │               └── app.js            # Native ES module entry point wiring listeners & ResizeObserver
 │   └── test/
 │       └── java/com/caliyeti/catanboardanalyzer/
-│           └── CatanBoardAnalyzerApplicationTests.java  # JUnit 5 / Spring Boot tests
+│           ├── controller/       # MockMvc tests for BoardController
+│           ├── model/            # Unit tests for records, layouts, pools, scenarios
+│           ├── service/          # Unit tests for ScenarioRegistry & BoardService
+│           ├── ui/               # Playwright for Java (JUnit 5, @Tag("ui")) JS helper & UI tests
+│           └── CatanBoardAnalyzerApplicationTests.java  # Spring context & profile security tests
 ├── Dockerfile                    # Multi-stage JDK 25 -> Alpine JRE 25 production container
 ├── .dockerignore
 ├── build.gradle
@@ -277,6 +281,9 @@ Open `build/reports/index.html` in any browser to access all generated reports f
 | **Unified Reports Dashboard (HTML)** | `./gradlew allReports` | `build/reports/index.html` |
 | **Test Report (HTML)** | `./gradlew test` | `build/reports/tests/test/index.html` |
 | **Test Results (JUnit XML)** | `./gradlew test` | `build/test-results/test/TEST-*.xml` |
+| **Install Playwright Chromium** | `./gradlew installPlaywrightChromium` | Local Playwright browser cache (one-time per version) |
+| **Frontend UI Test Report (HTML)** | `./gradlew uiTest` | `build/reports/tests/uiTest/index.html` |
+| **Frontend UI Test Results (XML)** | `./gradlew uiTest` | `build/test-results/uiTest/TEST-*.xml` |
 | **Project TODO / FIXME Report (HTML & MD)** | `./gradlew todoReport` | `build/reports/todo/index.html` & `todo-report.md` |
 | **JSDoc API Report (HTML)** | `./gradlew jsdocReport` | `build/reports/jsdoc/index.html` |
 | **OpenAPI Report (Offline HTML)** | `./gradlew openApiReport` | `build/reports/openapi/index.html` |
@@ -289,7 +296,7 @@ Open `build/reports/index.html` in any browser to access all generated reports f
 
 ### Test Results
 
-Run the JUnit 5 test suite and generate HTML + XML reports:
+Run the fast backend JUnit 5 unit and integration test suite (`@Tag("ui")` tests are excluded to keep `./gradlew test` quick) and generate HTML + XML reports:
 
 ```bash
 ./gradlew test
@@ -298,6 +305,23 @@ Run the JUnit 5 test suite and generate HTML + XML reports:
 * **HTML Summary:** `build/reports/tests/test/index.html` *(open in any browser)*
 * **JUnit XML Results:** `build/test-results/test/TEST-*.xml`
 * Use `./gradlew test --rerun-tasks` to force a fresh run even when Gradle marks `:test` as `UP-TO-DATE`.
+
+### Frontend UI & JS Helper Tests (Playwright for Java)
+
+Frontend ES module helper tests (`geometry.js`, `theme.js`, `ui.js`, `board-state.js`) and headless Chromium `<canvas>` / sidebar UI flow tests run in pure Java via **Playwright for Java + JUnit 5** (`@Tag("ui")`) against a live `@SpringBootTest(webEnvironment = RANDOM_PORT)` server—no Node.js required:
+
+1. **Install Chromium once** *(on Linux CI, add `-PwithDeps` to also install OS shared libraries)*:
+   ```bash
+   ./gradlew installPlaywrightChromium
+   ```
+2. **Run the UI test suite:**
+   ```bash
+   ./gradlew uiTest
+   ```
+
+* **HTML Summary:** `build/reports/tests/uiTest/index.html` *(included automatically on the Reports Dashboard when running `./gradlew uiTest allReports`)*
+* **JUnit XML Results:** `build/test-results/uiTest/TEST-*.xml`
+* Use `./gradlew uiTest --rerun-tasks` to force a fresh browser run.
 
 ### Project TODO Report
 
@@ -370,9 +394,10 @@ If you have **Node.js** installed locally, you can check all ES modules under `s
 
 * **Run Tests, JAR Build & Reports Locally:** Before opening a Pull Request, run the consolidated Gradle tasks *(use `.\gradlew.bat` on Windows)*:
   ```bash
-  ./gradlew bootJar allReports
+  ./gradlew bootJar uiTest allReports
   ```
-  This builds the runnable `build/libs/app.jar`, executes the JUnit 5 test suite, and updates the unified offline dashboard at `build/reports/index.html` (Test, OpenAPI, JSDoc, and TODO reports).
+  *(Run `./gradlew installPlaywrightChromium` once first if Chromium is not yet installed locally, or run `./gradlew bootJar allReports` when only verifying backend tests and reports.)*
+  This builds the runnable `build/libs/app.jar`, executes both the backend (`test`) and Playwright (`uiTest`) JUnit 5 test suites, and updates the unified offline dashboard at `build/reports/index.html` (Backend Tests, Frontend UI Tests, OpenAPI, JSDoc, and TODO reports).
 * **Frontend JS Syntax Check *(optional, if Node.js is installed)*:** When editing frontend ES modules under `src/main/resources/static/js/`, run:
   ```bash
   for f in src/main/resources/static/js/*.js; do node --check "$f" || exit 1; done
@@ -382,7 +407,7 @@ If you have **Node.js** installed locally, you can check all ES modules under `s
 ### GitHub Actions CI/CD (`.github/workflows/deploy.yml`)
 
 * **Artifact Publishing & PR Verification (on every PR & push to `main`):**
-  * Runs `./gradlew bootJar allReports --no-daemon` on JDK 25.
+  * Caches Playwright's Chromium binary (`~/.cache/ms-playwright`), installs Chromium and Linux OS dependencies via `./gradlew installPlaywrightChromium -PwithDeps --no-daemon`, and runs `./gradlew bootJar uiTest allReports --no-daemon` on JDK 25.
   * Verifies that the multi-stage `Dockerfile` image builds cleanly on Pull Requests.
   * Uploads `catan-board-analyzer-jar` (`build/libs/app.jar`), `reports-dashboard` (`build/reports/`), and `openapi-spec` (`build/docs/openapi.json`) as workflow artifacts (14-day retention).
 * **Container Publishing & Cloud Run Deployment (on push to `main` or manual dispatch):**

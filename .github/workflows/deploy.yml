@@ -34,8 +34,17 @@ jobs:
           distribution: "temurin"
           cache: "gradle"
 
-      - name: Build runnable JAR and generate all reports
-        run: ./gradlew bootJar allReports --no-daemon
+      - name: Cache Playwright Chromium browser
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('build.gradle') }}
+
+      - name: Install Playwright Chromium and OS dependencies
+        run: ./gradlew installPlaywrightChromium -PwithDeps --no-daemon
+
+      - name: Build runnable JAR, run backend & UI tests, and generate all reports
+        run: ./gradlew bootJar uiTest allReports --no-daemon
 
       - name: Set up Docker Buildx (PR verification)
         if: github.event_name == 'pull_request'
