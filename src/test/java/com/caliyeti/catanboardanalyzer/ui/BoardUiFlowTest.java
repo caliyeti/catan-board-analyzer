@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -384,6 +385,80 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     menuToggle.click();
     assertFalse(sidebar.isVisible());
     assertEquals("false", menuToggle.getAttribute("aria-expanded"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void brandingIconsAndWebManifestLoadWithoutNotFoundErrors() {
+    List<String> failedResponses = new ArrayList<>();
+    page.onResponse(
+        response -> {
+          if (response.status() >= 400) {
+            failedResponses.add(response.status() + " " + response.url());
+          }
+        });
+
+    openApp();
+
+    // Verify <head> metadata and link tags
+    assertEquals(
+        "#0f172a",
+        page.locator("head meta[name='theme-color']").getAttribute("content"));
+    assertEquals(
+        "favicon.ico",
+        page.locator("head link[rel='icon'][sizes='any']").getAttribute("href"));
+    assertEquals(
+        "images/favicon.svg",
+        page.locator("head link[rel='icon'][type='image/svg+xml']").getAttribute("href"));
+    assertEquals(
+        "images/apple-touch-icon.png",
+        page.locator("head link[rel='apple-touch-icon']").getAttribute("href"));
+    assertEquals(
+        "site.webmanifest",
+        page.locator("head link[rel='manifest']").getAttribute("href"));
+
+    // Verify every branding endpoint returns HTTP 200
+    Map<String, Number> assetStatuses =
+        (Map<String, Number>)
+            page.evaluate(
+                "async () => {"
+                    + " const paths = ["
+                    + "   '/favicon.ico',"
+                    + "   '/images/favicon.svg',"
+                    + "   '/images/apple-touch-icon.png',"
+                    + "   '/images/icon-192.png',"
+                    + "   '/images/icon-512.png',"
+                    + "   '/site.webmanifest'"
+                    + " ];"
+                    + " const results = {};"
+                    + " for (const p of paths) {"
+                    + "   const resp = await fetch(p);"
+                    + "   results[p] = resp.status;"
+                    + " }"
+                    + " return results;"
+                    + "}");
+    assetStatuses.forEach(
+        (path, status) ->
+            assertEquals(200, status.intValue(), "Expected HTTP 200 for " + path));
+
+    // Verify desktop sidebar brand icon renders cleanly
+    Locator sidebarIcon = page.locator("#sidebar .sidebar-title .brand-icon");
+    assertTrue(sidebarIcon.isVisible());
+    assertEquals(
+        Boolean.TRUE,
+        sidebarIcon.evaluate("img => img.complete && img.naturalWidth > 0"));
+
+    // Verify mobile header brand icon renders cleanly on mobile viewport
+    page.setViewportSize(390, 844);
+    Locator mobileIcon = page.locator("#mobile-header .brand-title .brand-icon");
+    assertTrue(mobileIcon.isVisible());
+    assertEquals(
+        Boolean.TRUE,
+        mobileIcon.evaluate("img => img.complete && img.naturalWidth > 0"));
+
+    assertTrue(
+        failedResponses.isEmpty(),
+        () -> "Unexpected HTTP >= 400 responses during load: " + String.join(", ", failedResponses));
   }
 
   private void clickPoint(Map<String, Object> target) {

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Catan Board Analyzer icon">
+  <defs>
+    <linearGradient id="ocean-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="55%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <radialGradient id="ocean-glow" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+    <!-- Pointy-top hexagon centered at (0,0), radius 76 -->
+    <polygon id="hex" points="0,-76 65.82,-38 65.82,38 0,76 -65.82,38 -65.82,-38"/>
+  </defs>
+
+  <!-- Rounded ocean-slate badge with crisp sky-blue border (legible on light & dark tabs) -->
+  <rect x="12" y="12" width="488" height="488" rx="108" fill="url(#ocean-bg)"/>
+  <rect x="12" y="12" width="488" height="488" rx="108" fill="url(#ocean-glow)"/>
+  <rect x="18" y="18" width="476" height="476" rx="102" fill="none" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="12"/>
+
+  <!-- 6 outer Catan terrain hex tiles -->
+  <g stroke="#1e293b" stroke-width="10" stroke-linejoin="round">
+    <!-- Top-Left: Fields (Wheat) -->
+    <use href="#hex" transform="translate(186.72, 136)" fill="#f4d35e"/>
+    <!-- Top-Right: Pasture (Sheep) -->
+    <use href="#hex" transform="translate(325.28, 136)" fill="#80b918"/>
+    <!-- Right: Hills (Brick) -->
+    <use href="#hex" transform="translate(394.56, 256)" fill="#c8553d"/>
+    <!-- Bottom-Right: Desert -->
+    <use href="#hex" transform="translate(325.28, 376)" fill="#e9d8a6"/>
+    <!-- Bottom-Left: Mountains (Ore) -->
+    <use href="#hex" transform="translate(186.72, 376)" fill="#6c757d"/>
+    <!-- Left: Forest (Wood) -->
+    <use href="#hex" transform="translate(117.44, 256)" fill="#2d6a4f"/>
+  </g>
+
+  <!-- Center hex: Forest (Wood) with board-analyzer selection highlight -->
+  <use href="#hex" transform="translate(256, 256)" fill="#2d6a4f" stroke="#fef08a" stroke-width="11" stroke-linejoin="round"/>
+
+  <!-- High-probability number disc (8) -->
+  <circle cx="256" cy="256" r="56" fill="#fffbeb" stroke="#78350f" stroke-width="9"/>
+  <g fill="none" stroke="#dc2626" stroke-width="11" stroke-linecap="round">
+    <circle cx="256" cy="230" r="13.5"/>
+    <circle cx="256" cy="259" r="16.5"/>
+  </g>
+  <!-- Five probability pips -->
+  <g fill="#dc2626">
+    <circle cx="234" cy="293" r="3.4"/>
+    <circle cx="245" cy="293" r="3.4"/>
+    <circle cx="256" cy="293" r="3.4"/>
+    <circle cx="267" cy="293" r="3.4"/>
+    <circle cx="278" cy="293" r="3.4"/>
+  </g>
+</svg>

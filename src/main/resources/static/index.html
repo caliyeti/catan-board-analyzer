@@ -4,7 +4,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f172a">
   <title>Catan Board Analyzer</title>
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
   <link rel="stylesheet" href="css/colors.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -12,14 +17,20 @@
 <body>
   <!-- Mobile Top Menu Bar -->
   <header id="mobile-header" class="mobile-header">
-    <strong>Catan Board Analyzer</strong>
+    <div class="brand-title">
+      <img src="images/favicon.svg" alt="" class="brand-icon" width="24" height="24">
+      <strong>Catan Board Analyzer</strong>
+    </div>
     <button id="menu-toggle" class="menu-btn" aria-expanded="false" aria-controls="sidebar">
       ☰ Menu
     </button>
   </header>
   <!-- Sidebar / Mobile Dropdown -->
   <aside id="sidebar">
-    <h2>Catan Properties</h2>
+    <h2 class="sidebar-title">
+      <img src="images/favicon.svg" alt="" class="brand-icon" width="22" height="22">
+      <span>Catan Properties</span>
+    </h2>
     <div class="control-group">
       <label for="orientation-select"><strong>Orientation:</strong></label>
       <select id="orientation-select">
