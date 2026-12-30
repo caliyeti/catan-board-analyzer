@@ -264,7 +264,7 @@ canvas {
   background: var(--terrain-swatch-sea);
 }
 
-/* Harbor button swatches (Catan port pentagon matching getHarborPolygon in app.js) */
+/* Harbor button swatches (Catan port pentagon matching getHarborPolygon in geometry.js) */
 .harbor-swatch {
   width: 18px;
   height: 11px;

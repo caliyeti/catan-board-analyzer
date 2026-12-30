@@ -111,7 +111,14 @@ catan-board-analyzer/
 │   │           │   ├── colors.css  # Single source of truth for UI & canvas colors
 │   │           │   └── style.css   # Layout & component styles consuming colors.css tokens
 │   │           └── js/
-│   │               └── app.js      # Canvas renderer, hit-testing, editor state & JSDoc typedefs
+│   │               ├── types.js    # Shared JSDoc @typedef & @callback definitions mirroring backend DTOs
+│   │               ├── theme.js    # colors.css custom-property reader & theme token builders
+│   │               ├── state.js    # Board state, ID lookup maps & selection getters/mutators
+│   │               ├── geometry.js # Pure math & foreground-first hit-testing helpers
+│   │               ├── canvas.js   # HTML5 <canvas> renderer (hexes, paths, intersections, harbors)
+│   │               ├── ui.js       # DOM bindings, sidebar drawer, palette controls & inspector text
+│   │               ├── api.js      # GET /api/board fetching & debounced request lifecycle
+│   │               └── app.js      # Native ES module entry point wiring listeners & ResizeObserver
 │   └── test/
 │       └── java/com/caliyeti/catanboardanalyzer/
 │           └── CatanBoardAnalyzerApplicationTests.java  # JUnit 5 / Spring Boot tests
@@ -274,7 +281,7 @@ Open `build/reports/index.html` in any browser to access all generated reports f
 | **JSDoc API Report (HTML)** | `./gradlew jsdocReport` | `build/reports/jsdoc/index.html` |
 | **OpenAPI Report (Offline HTML)** | `./gradlew openApiReport` | `build/reports/openapi/index.html` |
 | **Static OpenAPI / Swagger JSON** | `./gradlew generateOpenApiDocs` | `build/docs/openapi.json` |
-| **JS Syntax Check *(optional, requires Node.js)*** | `node --check src/main/resources/static/js/app.js` | Exit code `0` (printed to terminal on error) |
+| **JS Syntax Check *(optional, requires Node.js)*** | `for f in src/main/resources/static/js/*.js; do node --check "$f"; done` | Exit code `0` (printed to terminal on error) |
 | **Live Swagger UI** | `./gradlew bootRun --args='--spring.profiles.active=dev'` | `http://localhost:8080/swagger-ui/index.html` |
 | **Live OpenAPI JSON / YAML** | `./gradlew bootRun --args='--spring.profiles.active=dev'` | `http://localhost:8080/v3/api-docs` / `.yaml` |
 | **Gradle Build Profile (HTML)** | `./gradlew allReports --profile` | `build/reports/profile/profile-*.html` |
@@ -315,11 +322,16 @@ Generate a standalone HTML report from the JSDoc `@typedef`, `@callback`, `@type
 
 ### JavaScript Syntax Check (Optional)
 
-If you have **Node.js** installed locally, you can check `app.js` for syntax errors without executing browser code:
+If you have **Node.js** installed locally, you can check all ES modules under `src/main/resources/static/js/` for syntax errors without executing browser code:
 
-```bash
-node --check src/main/resources/static/js/app.js
-```
+* **macOS / Linux (Bash/Zsh):**
+  ```bash
+  for f in src/main/resources/static/js/*.js; do node --check "$f" || exit 1; done
+  ```
+* **Windows (PowerShell):**
+  ```powershell
+  Get-ChildItem src/main/resources/static/js/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
+  ```
 
 * Parses the file only (does not require `window`, `document`, or `<canvas>`).
 * Exits with status `0` and no output when valid, or prints the exact syntax error and line number if invalid.
@@ -361,10 +373,11 @@ node --check src/main/resources/static/js/app.js
   ./gradlew bootJar allReports
   ```
   This builds the runnable `build/libs/app.jar`, executes the JUnit 5 test suite, and updates the unified offline dashboard at `build/reports/index.html` (Test, OpenAPI, JSDoc, and TODO reports).
-* **Frontend JS Syntax Check *(optional, if Node.js is installed)*:** When editing `app.js`, run:
+* **Frontend JS Syntax Check *(optional, if Node.js is installed)*:** When editing frontend ES modules under `src/main/resources/static/js/`, run:
   ```bash
-  node --check src/main/resources/static/js/app.js
+  for f in src/main/resources/static/js/*.js; do node --check "$f" || exit 1; done
   ```
+  *(On Windows PowerShell: `Get-ChildItem src/main/resources/static/js/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }`)*
 
 ### GitHub Actions CI/CD (`.github/workflows/deploy.yml`)
 

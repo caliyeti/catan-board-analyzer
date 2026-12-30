@@ -8,7 +8,7 @@ An interactive **CATAN** board generator and analyzer built with **Java 25**, **
 
 - **Interactive Hex Board Editor:** Click to select, inspect, and edit individual hex tiles (`FOREST`, `PASTURE`, `FIELDS`, `HILLS`, `MOUNTAINS`, `DESERT`, `SEA`), number tokens (`2`–`12` or remove), intersections, paths (`INLAND`, `COASTAL`, `SEA`, `RIVER`), and pentagon harbors (`3:1` generic and `2:1` resource harbors on coastal paths).
 - **Board Generation & Seeds:** Generate randomized layouts with deterministic seeds via `/api/board`, supporting both pointy-top and flat-top hex orientations and responsive HiDPI `<canvas>` sizing.
-- **Centralized Color Theme:** Single source of truth for all UI, palette swatch, and canvas colors in `src/main/resources/static/css/colors.css`, shared dynamically between CSS (`style.css`) and JavaScript (`app.js`).
+- **Centralized Color Theme:** Single source of truth for all UI, palette swatch, and canvas colors in `src/main/resources/static/css/colors.css`, shared dynamically between CSS (`style.css`) and JavaScript (`theme.js`).
 - **Scenario Support:** Includes Base Game layouts for 3–4 players (`catan-3-4`) and 5–6 players (`catan-5-6`), with extensible terrain and topology models designed for expansions (*Seafarers*, *Traders & Barbarians*, *Cities & Knights*, *Explorers & Pirates*, etc.).
 - **Board & Intersection Inspection:** Displays linked hex tiles, axial coordinates, adjacent paths, intersections, and connected harbors in the editor panel, laying the groundwork for pip probability and settlement evaluation.
 
@@ -19,7 +19,7 @@ An interactive **CATAN** board generator and analyzer built with **Java 25**, **
 * **JDK 25** installed (or let Gradle's Java toolchain provision it automatically)
 * **Gradle:** No global installation required—use the included Gradle wrapper (`./gradlew` on macOS/Linux or `.\gradlew.bat` on Windows)
 * **Docker *(optional)*:** Needed only to build and run the container image locally
-* **Node.js / npm *(optional)*:** Needed only for optional local JavaScript syntax checks (`node --check src/main/resources/static/js/app.js`) or external JSDoc tooling (`./gradlew jsdocReport` runs in pure Gradle without Node.js)
+* **Node.js / npm *(optional)*:** Needed only for optional local JavaScript syntax checks (`node --check` across `src/main/resources/static/js/*.js`) or external JSDoc tooling (`./gradlew jsdocReport` runs in pure Gradle without Node.js)
 
 ### Run Locally with Gradle
 
