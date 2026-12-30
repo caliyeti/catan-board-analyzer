@@ -200,6 +200,7 @@
  * @property {Map<number, Intersection>} intersectionMap
  * @property {Map<number, Path>} pathMap
  * @property {Map<number, Harbor>} harborMap
+ * @property {string|null} activeScenario
  * @property {number} seed
  * @property {ViewportSize} cssSize
  * @property {number|null} selectedHexTileId

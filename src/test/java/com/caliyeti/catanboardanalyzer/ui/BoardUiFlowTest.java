@@ -63,34 +63,34 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
   void switchingScenarioOrientationAndShufflingUpdatesBoard() {
     openApp();
 
-    // Switch scenario: catan-3-4 -> catan-5-6 -> catan-3-4
-    page.waitForResponse(
-        resp ->
-            resp.url().contains("/api/board")
-                && resp.url().contains("scenario=catan-5-6")
-                && resp.status() == 200,
-        () -> page.selectOption("#scenario-select", "catan-5-6"));
-    page.waitForFunction(
-        "() => (document.getElementById('status-text')?.textContent || '')"
-            + ".includes('30 HexTiles, 109 paths')");
+    // Selecting a different scenario must NOT generate a new board until clicking Generate New Board
+    String initialSeed = extractSeedLabel(page.locator("#status-text").textContent());
+    List<String> boardRequests = new ArrayList<>();
+    page.onRequest(
+        req -> {
+          if (req.url().contains("/api/board")) {
+            boardRequests.add(req.url());
+          }
+        });
 
-    page.waitForResponse(
-        resp ->
-            resp.url().contains("/api/board")
-                && resp.url().contains("scenario=catan-3-4")
-                && resp.status() == 200,
-        () -> page.selectOption("#scenario-select", "catan-3-4"));
-    page.waitForFunction(
-        "() => (document.getElementById('status-text')?.textContent || '')"
-            + ".includes('19 HexTiles, 72 paths')");
+    page.selectOption("#scenario-select", "catan-5-6");
+    page.waitForTimeout(150);
+    assertTrue(
+        boardRequests.isEmpty(),
+        () -> "Changing scenario alone should not trigger /api/board requests: " + boardRequests);
+    assertTrue(
+        page.locator("#status-text").textContent().contains("19 HexTiles, 72 paths"),
+        "Current catan-3-4 board should stay rendered until Generate New Board is clicked");
+    assertEquals(initialSeed, extractSeedLabel(page.locator("#status-text").textContent()));
 
-    // Switch orientation: pointy -> flat -> pointy and verify rendered hex vertex geometry
+    // Changing orientation while catan-5-6 is staged keeps the active catan-3-4 board & seed
     assertTrue(hasPointyTopAlignment(), "Initial board should use pointy-top hex alignment");
 
     page.waitForResponse(
         resp ->
             resp.url().contains("/api/board")
                 && resp.url().contains("orientation=flat")
+                && resp.url().contains("scenario=catan-3-4")
                 && resp.status() == 200,
         () -> page.selectOption("#orientation-select", "flat"));
     page.waitForFunction(
@@ -102,11 +102,16 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
             + " return getHexVertices(tile).some((v) => Math.abs(v.y - tile.centerY) < 1.0);"
             + "}");
     assertFalse(hasPointyTopAlignment(), "Flat-top hexes should not have pointy-top alignment");
+    assertTrue(
+        page.locator("#status-text").textContent().contains("19 HexTiles, 72 paths"),
+        "Orientation change must not apply uncommitted scenario selection");
+    assertEquals(initialSeed, extractSeedLabel(page.locator("#status-text").textContent()));
 
     page.waitForResponse(
         resp ->
             resp.url().contains("/api/board")
                 && resp.url().contains("orientation=pointy")
+                && resp.url().contains("scenario=catan-3-4")
                 && resp.status() == 200,
         () -> page.selectOption("#orientation-select", "pointy"));
     page.waitForFunction(
@@ -119,15 +124,34 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
             + "}");
     assertTrue(hasPointyTopAlignment(), "Switching back should restore pointy-top alignment");
 
-    // Regenerate board via Shuffle button and verify seed changes
-    String beforeSeed = extractSeedLabel(page.locator("#status-text").textContent());
+    // Clicking Generate New Board commits the staged catan-5-6 scenario with a fresh seed
     page.waitForTimeout(5);
     page.waitForResponse(
-        resp -> resp.url().contains("/api/board") && resp.status() == 200,
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("scenario=catan-5-6")
+                && resp.status() == 200,
         () -> page.locator("#shuffle-btn").click());
-    waitForBoardReady();
-    String afterSeed = extractSeedLabel(page.locator("#status-text").textContent());
-    assertNotEquals(beforeSeed, afterSeed, "Shuffle Board should generate a new seed");
+    page.waitForFunction(
+        "() => (document.getElementById('status-text')?.textContent || '')"
+            + ".includes('30 HexTiles, 109 paths')");
+    String seed56 = extractSeedLabel(page.locator("#status-text").textContent());
+    assertNotEquals(initialSeed, seed56, "Generate New Board should generate a new seed");
+
+    // Switch back to catan-3-4 and click Generate New Board
+    page.selectOption("#scenario-select", "catan-3-4");
+    page.waitForTimeout(5);
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("scenario=catan-3-4")
+                && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "() => (document.getElementById('status-text')?.textContent || '')"
+            + ".includes('19 HexTiles, 72 paths')");
+    String seed34 = extractSeedLabel(page.locator("#status-text").textContent());
+    assertNotEquals(seed56, seed34, "Generate New Board should generate a new seed");
   }
 
   @Test
