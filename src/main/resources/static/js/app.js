@@ -1184,15 +1184,6 @@ function updateSelection({
                        : "";
 
     dom.selectedHexTileInfo.textContent = `Intersection #${intersection.id} | HexTiles [${terrainText}] | Paths [${pathsText}]${harborText}`;
-
-    if (linkedHarbors.length === 1) {
-      const matchType = linkedHarbors[0].type;
-      dom.harborButtons.forEach((btn) => {
-        const isMatch = btn.dataset.harbor === matchType;
-        btn.classList.toggle("active", isMatch);
-        if (isMatch) state.brushHarbor = matchType;
-      });
-    }
     return;
   }
 
@@ -1237,7 +1228,7 @@ function updateSelection({
 
     dom.selectedHexTileInfo.textContent = `Path #${path.id} ${path.type} | HexTiles [${terrainText}] | Intersections ${intersectionsText}${harborText}`;
 
-    if (linkedHarbors.length === 1) {
+    if (path.type === "COASTAL" && linkedHarbors.length === 1) {
       const matchType = linkedHarbors[0].type;
       dom.harborButtons.forEach((btn) => {
         const isMatch = btn.dataset.harbor === matchType;
@@ -1299,15 +1290,6 @@ function updateSelection({
       btn.classList.toggle("active", isMatch);
       if (isMatch) state.brushToken = rawToken;
     });
-
-    if (linkedHarbors.length === 1) {
-      const matchType = linkedHarbors[0].type;
-      dom.harborButtons.forEach((btn) => {
-        const isMatch = btn.dataset.harbor === matchType;
-        btn.classList.toggle("active", isMatch);
-        if (isMatch) state.brushHarbor = matchType;
-      });
-    }
     return;
   }
 
@@ -1495,11 +1477,11 @@ function handleHarborButtonClick(event) {
 
   // Case 2: Attaching, updating, or removing a harbor on a selected COASTAL path
   const path = getSelectedPath();
-  if (path?.type !== "COASTAL" || !state.brushHarbor || state.brushHarbor === "NONE") {
+  if (path?.type !== "COASTAL" || !state.brushHarbor) {
     return;
   }
 
-  if (state.brushHarbor === "REMOVE") {
+  if (state.brushHarbor === "NONE" || state.brushHarbor === "REMOVE") {
     if (path.harbor) {
       removeHarbor(path.harbor.id);
       state.selectedHarborId = null;
