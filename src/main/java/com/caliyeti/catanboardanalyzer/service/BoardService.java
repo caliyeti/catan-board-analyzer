@@ -13,15 +13,44 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Service that orchestrates the 4-stage Catan board generation pipeline:
+ *
+ * <ol>
+ *   <li>Fetch cached static {@link ScenarioTopology} and pools from {@link ScenarioRegistry}.</li>
+ *   <li>Compute canvas coordinates via {@link ScenarioMapLayout#compute}.</li>
+ *   <li>Shuffle terrains, number tokens, and harbors via {@link ScenarioPool#shuffle}.</li>
+ *   <li>Assemble immutable {@link Board}, {@link HexTile}, {@link Intersection}, {@link Harbor},
+ *       and {@link Path} DTOs.</li>
+ * </ol>
+ */
 @Service
 public class BoardService {
 
     private final ScenarioRegistry scenarioRegistry;
 
+    /**
+     * Creates a new {@code BoardService} using the provided {@link ScenarioRegistry}.
+     *
+     * @param scenarioRegistry registry supplying cached scenario topologies and resource pools
+     */
     public BoardService(ScenarioRegistry scenarioRegistry) {
         this.scenarioRegistry = scenarioRegistry;
     }
 
+    /**
+     * Generates a complete immutable {@link Board} for the specified scenario, orientation,
+     * geometry, and deterministic random seed.
+     *
+     * @param orientation hex orientation ({@code "pointy"} or {@code "flat"})
+     * @param scenarioKey scenario key (for example {@code "catan-3-4"} or {@code "catan-5-6"})
+     * @param hexRadius outer radius of each hexagon in pixels
+     * @param canvasWidth target canvas width in pixels
+     * @param canvasHeight target canvas height in pixels
+     * @param seed deterministic seed controlling terrain, number-token, and harbor shuffling
+     * @return assembled {@link Board} DTO ready for JSON serialization
+     * @throws IllegalArgumentException if {@code scenarioKey} is not a supported {@link Scenario}
+     */
     public Board generateBoard(
             String orientation,
             String scenarioKey,

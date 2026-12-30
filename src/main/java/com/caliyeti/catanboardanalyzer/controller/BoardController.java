@@ -10,6 +10,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Random;
 
+/**
+ * REST controller that serves generated Catan board layouts under {@code /api}.
+ */
 @RestController
 @RequestMapping("/api")
 public class BoardController {
@@ -20,19 +23,41 @@ public class BoardController {
 
     private final BoardService boardService;
 
+    /**
+     * Creates a new {@code BoardController} backed by the given {@link BoardService}.
+     *
+     * @param boardService service responsible for assembling board layouts
+     */
     public BoardController(BoardService boardService) {
         this.boardService = boardService;
     }
 
-@GetMapping("/board")
-public ResponseEntity<Board> getBoard(
-        @RequestParam(name = "orientation", defaultValue = "pointy") String orientation,
-        @RequestParam(name = "scenario", defaultValue = "catan-3-4") String scenario,
-        @RequestParam(name = "hexRadius", defaultValue = "38.0") double hexRadius,
-        @RequestParam(name = "canvasWidth", defaultValue = "600.0") double canvasWidth,
-        @RequestParam(name = "canvasHeight", defaultValue = "600.0") double canvasHeight,
-        @RequestParam(name = "seed", required = false) Long seed)
-    {
+    /**
+     * Generates a Catan board for the requested scenario, orientation, canvas geometry, and optional
+     * deterministic seed.
+     *
+     * <p>Input dimensions are sanitized before generation: {@code hexRadius} is clamped to
+     * {@code [10.0, 120.0]} pixels and {@code canvasWidth}/{@code canvasHeight} are floored at
+     * {@code 200.0} pixels.
+     *
+     * @param orientation hex orientation ({@code "pointy"} or {@code "flat"})
+     * @param scenario scenario identifier key (for example {@code "catan-3-4"} or
+     *     {@code "catan-5-6"})
+     * @param hexRadius desired hex radius in pixels (clamped to {@code 10.0}–{@code 120.0})
+     * @param canvasWidth target canvas width in pixels (minimum {@code 200.0})
+     * @param canvasHeight target canvas height in pixels (minimum {@code 200.0})
+     * @param seed optional random seed for deterministic shuffling; a random seed is generated when
+     *     {@code null}
+     * @return HTTP {@code 200 OK} response containing the assembled {@link Board}
+     */
+    @GetMapping("/board")
+    public ResponseEntity<Board> getBoard(
+            @RequestParam(name = "orientation", defaultValue = "pointy") String orientation,
+            @RequestParam(name = "scenario", defaultValue = "catan-3-4") String scenario,
+            @RequestParam(name = "hexRadius", defaultValue = "38.0") double hexRadius,
+            @RequestParam(name = "canvasWidth", defaultValue = "600.0") double canvasWidth,
+            @RequestParam(name = "canvasHeight", defaultValue = "600.0") double canvasHeight,
+            @RequestParam(name = "seed", required = false) Long seed) {
         long effectiveSeed = (seed != null) ? seed : new Random().nextLong();
         double clampedRadius = Math.max(MIN_RADIUS, Math.min(MAX_RADIUS, hexRadius));
         double safeWidth = Math.max(MIN_CANVAS_SIZE, canvasWidth);

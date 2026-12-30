@@ -4,6 +4,8 @@ import groovy.xml.XmlSlurper
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.regex.Pattern
+import org.gradle.api.tasks.javadoc.Javadoc
+import org.gradle.external.javadoc.StandardJavadocDocletOptions
 
 // ============================================================================
 // SHARED HTML / REPORT HELPERS (Pure Gradle / Groovy — No Node.js Required)
@@ -723,19 +725,42 @@ tasks.register('openApiReport') {
 }
 
 // ============================================================================
-// 4. UNIFIED REPORTS DASHBOARD & SINGLE CONVENIENCE TASK (allReports)
+// 4. JAVADOC API REPORT (Built-in Gradle javadoc -> build/reports/javadoc/)
+// ============================================================================
+
+tasks.named('javadoc', Javadoc) {
+	group = 'reporting'
+	description = 'Generates Javadoc HTML API documentation under build/reports/javadoc/ with -Xdoclint:all validation.'
+	destinationDir = layout.buildDirectory.dir('reports/javadoc').get().asFile
+	failOnError = true
+
+	options.encoding = 'UTF-8'
+	if (options instanceof StandardJavadocDocletOptions) {
+		def stdOptions = options as StandardJavadocDocletOptions
+		stdOptions.charSet = 'UTF-8'
+		stdOptions.docEncoding = 'UTF-8'
+		stdOptions.windowTitle = 'Catan Board Analyzer — Javadoc'
+		stdOptions.docTitle = "Catan Board Analyzer (${project.version}) — Backend API"
+		stdOptions.links('https://docs.oracle.com/en/java/javase/25/docs/api/')
+		stdOptions.addBooleanOption('Xdoclint:all', true)
+	}
+}
+
+// ============================================================================
+// 5. UNIFIED REPORTS DASHBOARD & SINGLE CONVENIENCE TASK (allReports)
 // ============================================================================
 
 tasks.register('allReports') {
 	group = 'reporting'
 	description = 'Runs tests and generates all project reports plus a unified offline dashboard at build/reports/index.html.'
-	dependsOn('test', 'todoReport', 'jsdocReport', 'openApiReport')
+	dependsOn('test', 'javadoc', 'todoReport', 'jsdocReport', 'openApiReport')
 	mustRunAfter('uiTest')
 
 	def reportsDirProvider = layout.buildDirectory.dir('reports')
 	def dashboardFileProvider = layout.buildDirectory.file('reports/index.html')
 	def testResultsDirProvider = layout.buildDirectory.dir('test-results/test')
 	def uiTestResultsDirProvider = layout.buildDirectory.dir('test-results/uiTest')
+	def javadocDirProvider = layout.buildDirectory.dir('reports/javadoc')
 	def openApiJsonProvider = layout.buildDirectory.file('docs/openapi.json')
 	def todoMdProvider = layout.buildDirectory.file('reports/todo/todo-report.md')
 	def jsdocHtmlProvider = layout.buildDirectory.file('reports/jsdoc/index.html')
@@ -841,6 +866,30 @@ tasks.register('allReports') {
 			}
 		}
 
+		// 4b. Summarize Javadoc HTML output
+		int javadocPackageCount = 0
+		int javadocTypeCount = 0
+		def javadocDir = javadocDirProvider.get().asFile
+		def pkgSearchFile = new File(javadocDir, 'package-search-index.js')
+		def typeSearchFile = new File(javadocDir, 'type-search-index.js')
+		if (pkgSearchFile.exists()) {
+			def m = (pkgSearchFile.getText('UTF-8') =~ /packageSearchIndex\s*=\s*(\[.*\])/)
+			if (m.find()) {
+				def pkgs = new JsonSlurper().parseText(m.group(1)) as List
+				javadocPackageCount = pkgs.count { it instanceof Map && it.l != 'All Packages' }
+			}
+		}
+		if (typeSearchFile.exists()) {
+			def m = (typeSearchFile.getText('UTF-8') =~ /typeSearchIndex\s*=\s*(\[.*\])/)
+			if (m.find()) {
+				def types = new JsonSlurper().parseText(m.group(1)) as List
+				javadocTypeCount = types.count { it instanceof Map && it.l != 'All Classes and Interfaces' }
+			}
+		}
+		def javadocBadge = (javadocPackageCount > 0 || javadocTypeCount > 0)
+			? "<span class=\"badge badge-info\">${javadocPackageCount} package(s) &middot; ${javadocTypeCount} type(s)</span>"
+			: '<span class="badge badge-info">Java 25 HTML</span>'
+
 		// 5. Find latest Gradle build profile (if run with --profile)
 		def profileDir = profileDirProvider.get().asFile
 		def latestProfile = profileDir.exists()
@@ -906,6 +955,20 @@ tasks.register('allReports') {
       <div class="card-actions">
         <a class="btn" href="openapi/index.html">Open OpenAPI Report</a>
         <a class="btn btn-secondary" href="../docs/openapi.json">Raw JSON</a>
+      </div>
+    </div>
+
+    <div class="report-card">
+      <div>
+        <div class="card-header">
+          <h2>Javadoc API Report</h2>
+          ${javadocBadge}
+        </div>
+        <p>Java 25 backend API documentation covering controllers, services, domain models, records, and enums with <code>-Xdoclint:all</code> validation.</p>
+      </div>
+      <div class="card-actions">
+        <a class="btn" href="javadoc/index.html">Open Javadoc Report</a>
+        <a class="btn btn-secondary" href="javadoc/allclasses-index.html">All Classes</a>
       </div>
     </div>
 
@@ -979,6 +1042,7 @@ tasks.register('allReports') {
           <tr><td>Frontend UI Test Results (XML)</td><td><code>./gradlew uiTest</code></td><td><code>build/test-results/uiTest/TEST-*.xml</code></td></tr>
           <tr><td>OpenAPI Report (HTML)</td><td><code>./gradlew openApiReport</code></td><td><code>build/reports/openapi/index.html</code></td></tr>
           <tr><td>OpenAPI Spec (JSON)</td><td><code>./gradlew generateOpenApiDocs</code></td><td><code>build/docs/openapi.json</code></td></tr>
+          <tr><td>Javadoc API Report (HTML)</td><td><code>./gradlew javadoc</code></td><td><code>build/reports/javadoc/index.html</code></td></tr>
           <tr><td>JSDoc Report (HTML)</td><td><code>./gradlew jsdocReport</code></td><td><code>build/reports/jsdoc/index.html</code></td></tr>
           <tr><td>TODO Report (HTML &amp; MD)</td><td><code>./gradlew todoReport</code></td><td><code>build/reports/todo/index.html</code> &amp; <code>todo-report.md</code></td></tr>
         </tbody>

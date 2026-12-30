@@ -17,6 +17,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Registry that precomputes and caches static {@link ScenarioTopology} graphs, axial hex
+ * coordinates, eligible coastal harbor slots, and official resource/token/harbor pools for every
+ * supported {@link Scenario}.
+ */
 @Component
 public class ScenarioRegistry {
 
@@ -47,6 +52,10 @@ public class ScenarioRegistry {
     private final Map<Scenario, List<Integer>> numberTokenPools = new EnumMap<>(Scenario.class);
     private final Map<Scenario, List<HarborType>> harborPools = new EnumMap<>(Scenario.class);
 
+    /**
+     * Initializes and caches static topologies, coordinates, and official pools for
+     * {@link Scenario#CATAN_3_4} and {@link Scenario#CATAN_5_6}.
+     */
     public ScenarioRegistry() {
         register(
                 Scenario.CATAN_3_4,
@@ -104,26 +113,63 @@ public class ScenarioRegistry {
         );
     }
 
+    /**
+     * Returns the cached static {@link ScenarioTopology} for the given scenario.
+     *
+     * @param scenario target scenario
+     * @return immutable {@link ScenarioTopology}, or {@code null} if unregistered
+     */
     public ScenarioTopology getTopology(Scenario scenario) {
         return topologies.get(scenario);
     }
 
+    /**
+     * Returns the cached mapping from hex tile ID to {@link AxialCoord} for the given scenario.
+     *
+     * @param scenario target scenario
+     * @return immutable map of tile IDs to axial coordinates, or {@code null} if unregistered
+     */
     public Map<Integer, AxialCoord> getAxialCoords(Scenario scenario) {
         return axialCoords.get(scenario);
     }
 
+    /**
+     * Returns the list of coastal path IDs eligible for harbor placement in the given scenario.
+     *
+     * @param scenario target scenario
+     * @return immutable list of eligible coastal path IDs, or {@code null} if unregistered
+     */
     public List<Integer> getHarborSlotPathIds(Scenario scenario) {
         return harborSlots.get(scenario);
     }
 
+    /**
+     * Returns the official terrain multiset for the given scenario.
+     *
+     * @param scenario target scenario
+     * @return immutable list of terrain names, or {@code null} if unregistered
+     */
     public List<String> getTerrainPool(Scenario scenario) {
         return terrainPools.get(scenario);
     }
 
+    /**
+     * Returns the official dice-roll number token multiset for the given scenario.
+     *
+     * @param scenario target scenario
+     * @return immutable list of number tokens ({@code 2}–{@code 12}), or {@code null} if
+     *     unregistered
+     */
     public List<Integer> getNumberTokenPool(Scenario scenario) {
         return numberTokenPools.get(scenario);
     }
 
+    /**
+     * Returns the official harbor type multiset for the given scenario.
+     *
+     * @param scenario target scenario
+     * @return immutable list of {@link HarborType} values, or {@code null} if unregistered
+     */
     public List<HarborType> getHarborPool(Scenario scenario) {
         return harborPools.get(scenario);
     }
