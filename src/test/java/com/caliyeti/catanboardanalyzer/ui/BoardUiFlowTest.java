@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.options.BoundingBox;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -459,6 +460,41 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertTrue(
         failedResponses.isEmpty(),
         () -> "Unexpected HTTP >= 400 responses during load: " + String.join(", ", failedResponses));
+  }
+
+  @Test
+  void sidebarGroupsScenarioAndGenerateNewBoardAboveStandaloneOrientation() {
+    openApp();
+    assertSidebarControlGroupingAndOrder();
+
+    // Verify the same grouping and vertical ordering inside the mobile sidebar drawer
+    openAppWithViewport(390, 844);
+    page.locator("#menu-toggle").click();
+    assertTrue(page.locator("#sidebar").isVisible());
+    assertSidebarControlGroupingAndOrder();
+  }
+
+  private void assertSidebarControlGroupingAndOrder() {
+    Locator generationGroup = page.locator("#board-generation-group");
+    Locator orientationGroup = page.locator("#orientation-group");
+
+    assertTrue(generationGroup.isVisible());
+    assertTrue(orientationGroup.isVisible());
+
+    assertEquals(1, generationGroup.locator("#scenario-select").count());
+    assertEquals(1, generationGroup.locator("#shuffle-btn").count());
+    assertEquals(0, generationGroup.locator("#orientation-select").count());
+    assertEquals(1, orientationGroup.locator("#orientation-select").count());
+    assertEquals("Generate New Board", page.locator("#shuffle-btn").textContent().trim());
+
+    BoundingBox generationBox = generationGroup.boundingBox();
+    BoundingBox orientationBox = orientationGroup.boundingBox();
+    assertTrue(
+        generationBox != null && orientationBox != null,
+        "Sidebar control groups should have rendered bounding boxes");
+    assertTrue(
+        orientationBox.y >= generationBox.y + generationBox.height,
+        "Orientation control should render below the board generation group");
   }
 
   private void clickPoint(Map<String, Object> target) {
