@@ -7,25 +7,64 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+/**
+ * Seeded randomized allocation of terrains, dice-roll number tokens, and coastal harbors mapped to
+ * static topology IDs for a scenario.
+ *
+ * @param scenarioId canonical scenario identifier key
+ * @param seed random seed used to produce this allocation
+ * @param tileTerrains immutable map from hex tile ID to assigned terrain name (such as
+ *     {@code "FOREST"} or {@code "DESERT"})
+ * @param tileNumberTokens immutable map from hex tile ID to dice-roll token ({@code 2}–{@code 12});
+ *     non-producing tiles such as {@code "DESERT"} are omitted
+ * @param pathHarbors immutable map from coastal path ID to assigned {@link HarborType}
+ */
 public record ScenarioPool(
     String scenarioId,
     long seed,
-    Map<Integer, String> tileTerrains,       // tileId -> FOREST, PASTURE, FIELDS, HILLS, MOUNTAINS, DESERT
-    Map<Integer, Integer> tileNumberTokens,  // tileId -> 2..12 (null / absent for DESERT)
-    Map<Integer, HarborType> pathHarbors     // coastal pathId -> HarborType
+    Map<Integer, String> tileTerrains,
+    Map<Integer, Integer> tileNumberTokens,
+    Map<Integer, HarborType> pathHarbors
 ) {
+    /**
+     * Defensively copies assignment maps into immutable maps.
+     */
     public ScenarioPool {
         tileTerrains = Map.copyOf(tileTerrains);
         tileNumberTokens = Map.copyOf(tileNumberTokens);
         pathHarbors = Map.copyOf(pathHarbors);
     }
 
+    /**
+     * Harbor trade types available in a scenario's harbor pool.
+     */
     public enum HarborType {
-        GENERIC, WOOD, SHEEP, WHEAT, BRICK, ORE
+        /** Generic 3:1 maritime trade harbor. */
+        GENERIC,
+        /** Specialized 2:1 lumber (wood) harbor. */
+        WOOD,
+        /** Specialized 2:1 wool (sheep) harbor. */
+        SHEEP,
+        /** Specialized 2:1 grain (wheat) harbor. */
+        WHEAT,
+        /** Specialized 2:1 brick harbor. */
+        BRICK,
+        /** Specialized 2:1 ore harbor. */
+        ORE
     }
 
     /**
-     * Shuffles terrains, number tokens, and harbors across the fixed topology IDs.
+     * Deterministically shuffles terrains, number tokens, harbor types, and harbor slots across the
+     * fixed topology IDs using {@link Random} seeded with {@code seed}.
+     *
+     * @param scenarioId canonical scenario identifier key
+     * @param seed random seed for deterministic shuffling
+     * @param tileIds ordered list of hex tile IDs to assign terrains and tokens to
+     * @param terrainPool multiset of terrain names matching the scenario's tile count
+     * @param numberTokenPool multiset of dice-roll numbers assigned to non-desert tiles
+     * @param harborSlotPathIds candidate coastal path IDs eligible to receive harbors
+     * @param harborPool multiset of {@link HarborType} values to place on coastal slots
+     * @return immutable {@link ScenarioPool} holding the shuffled assignments
      */
     public static ScenarioPool shuffle(
             String scenarioId,

@@ -4,9 +4,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Precomputed 2D canvas coordinates for all hex tile centers and corner intersections of a
+ * scenario given a specific orientation, hex radius, and canvas size.
+ *
+ * @param scenarioId canonical scenario identifier key
+ * @param orientation hex orientation ({@code "pointy"} or {@code "flat"})
+ * @param hexRadius outer radius of each hexagon in pixels
+ * @param canvasWidth target canvas width in pixels
+ * @param canvasHeight target canvas height in pixels
+ * @param tileAxialCoords immutable map from hex tile ID to its {@link AxialCoord}
+ * @param tileCenters immutable map from hex tile ID to its computed center {@link Point2D}
+ * @param intersectionPoints immutable map from intersection ID to its computed corner
+ *     {@link Point2D}
+ */
 public record ScenarioMapLayout(
     String scenarioId,
-    String orientation,          // "pointy" or "flat"
+    String orientation,
     double hexRadius,
     double canvasWidth,
     double canvasHeight,
@@ -16,25 +30,55 @@ public record ScenarioMapLayout(
 ) {
     private static final double SQRT_3 = Math.sqrt(3.0);
 
+    /**
+     * Defensively copies coordinate maps into immutable maps.
+     */
     public ScenarioMapLayout {
         tileAxialCoords = Map.copyOf(tileAxialCoords);
         tileCenters = Map.copyOf(tileCenters);
         intersectionPoints = Map.copyOf(intersectionPoints);
     }
 
+    /**
+     * Axial hexagonal grid coordinates {@code (q, r)} where the third cube coordinate is implicitly
+     * {@code s = -q - r}.
+     *
+     * @param q axial column coordinate
+     * @param r axial row coordinate
+     */
     public record AxialCoord(int q, int r) {
-        /** Radial distance (ring index) from the board center (0, 0). */
+        /**
+         * Returns the hexagonal radial distance (ring index) from the board center {@code (0, 0)}.
+         *
+         * @return non-negative ring index ({@code 0} at the center)
+         */
         public int ring() {
             int s = -q - r;
             return Math.max(Math.abs(q), Math.max(Math.abs(r), Math.abs(s)));
         }
     }
 
+    /**
+     * Immutable 2D coordinate in canvas pixel space.
+     *
+     * @param x horizontal pixel coordinate
+     * @param y vertical pixel coordinate
+     */
     public record Point2D(double x, double y) {}
 
     /**
-     * Computes pixel coordinates for every tile center and intersection ID
-     * using the given orientation, hexRadius, and canvas dimensions.
+     * Computes pixel coordinates for every tile center and intersection ID using the given
+     * orientation, hex radius, and canvas dimensions.
+     *
+     * @param scenarioId canonical scenario identifier key
+     * @param orientation hex orientation ({@code "flat"} for flat-top hexes; any other value uses
+     *     pointy-top math)
+     * @param hexRadius outer radius of each hexagon in pixels
+     * @param canvasWidth target canvas width in pixels
+     * @param canvasHeight target canvas height in pixels
+     * @param tileAxialCoords map from hex tile ID to axial coordinates
+     * @param tileIntersectionIds map from hex tile ID to its six ordered corner intersection IDs
+     * @return computed {@link ScenarioMapLayout} containing tile centers and intersection points
      */
     public static ScenarioMapLayout compute(
             String scenarioId,
