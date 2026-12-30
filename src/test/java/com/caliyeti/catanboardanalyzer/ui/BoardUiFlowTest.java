@@ -26,7 +26,7 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
   void initialBoardLoadsDefaultCatan34ScenarioAndRendersCanvas() {
     openApp();
 
-    assertEquals("pointy", page.locator("#orientation-select").inputValue());
+    assertEquals("best-fit", page.locator("#orientation-select").inputValue());
     assertEquals("catan-3-4", page.locator("#scenario-select").inputValue());
     assertEquals(DEFAULT_INFO_PROMPT, page.locator("#selected-tile-info").textContent());
 
@@ -35,6 +35,9 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertTrue(
         statusText.contains("19 HexTiles, 72 paths"),
         "Default catan-3-4 counts missing: " + statusText);
+    assertTrue(
+        statusText.contains("Best Fit (Pointy-Top)"),
+        "Desktop landscape Best Fit should resolve to Pointy-Top: " + statusText);
 
     Map<String, Object> canvasStats =
         (Map<String, Object>)
@@ -519,6 +522,54 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertTrue(
         orientationBox.y >= generationBox.y + generationBox.height,
         "Orientation control should render below the board generation group");
+  }
+
+  @Test
+  void bestFitOrientationAutoSwitchesOnViewportResizeAndExplicitSelectionLocksOrientation() {
+    // 1. Desktop landscape defaults to Best Fit -> Pointy-Top for catan-3-4
+    openApp();
+    assertEquals("best-fit", page.locator("#orientation-select").inputValue());
+    assertTrue(hasPointyTopAlignment(), "Desktop landscape Best Fit should render pointy-top");
+    assertTrue(
+        page.locator("#status-text").textContent().contains("Best Fit (Pointy-Top)"),
+        "Status should show Best Fit (Pointy-Top)");
+
+    // 2. Resizing to mobile portrait automatically flips Best Fit -> Flat-Top
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("orientation=flat")
+                && resp.status() == 200,
+        () -> page.setViewportSize(390, 844));
+    page.waitForFunction(
+        "() => (document.getElementById('status-text')?.textContent || '')"
+            + ".includes('Best Fit (Flat-Top)')");
+    assertFalse(hasPointyTopAlignment(), "Portrait Best Fit should render flat-top");
+
+    // 3. Explicitly selecting Pointy-Top in portrait locks orientation and hides Best Fit label
+    page.locator("#menu-toggle").click();
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("orientation=pointy")
+                && resp.status() == 200,
+        () -> page.selectOption("#orientation-select", "pointy"));
+    page.waitForFunction(
+        "() => !(document.getElementById('status-text')?.textContent || '')"
+            + ".includes('Best Fit')");
+    assertTrue(hasPointyTopAlignment(), "Explicit Pointy-Top should override portrait viewport");
+
+    // 4. Switching back to Best Fit in portrait immediately resolves back to Flat-Top
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("orientation=flat")
+                && resp.status() == 200,
+        () -> page.selectOption("#orientation-select", "best-fit"));
+    page.waitForFunction(
+        "() => (document.getElementById('status-text')?.textContent || '')"
+            + ".includes('Best Fit (Flat-Top)')");
+    assertFalse(hasPointyTopAlignment(), "Restoring Best Fit in portrait should render flat-top");
   }
 
   private void clickPoint(Map<String, Object> target) {

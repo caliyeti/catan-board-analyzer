@@ -9,7 +9,7 @@ import {
   getSelectedPath,
   getSelectedHarbor,
 } from "./board-state.js";
-import { calculateAutoRadius } from "./geometry.js";
+import { calculateAutoRadius, resolveOrientation } from "./geometry.js";
 import { renderCanvas } from "./board-renderer.js";
 import { dom, updateSelection } from "./ui.js";
 
@@ -38,8 +38,14 @@ export async function fetchAndRenderGrid() {
 
   if (width <= 0 || height <= 0) return;
 
-  const orientation = dom.orientationSelect.value;
+  const selectedOrientation = dom.orientationSelect.value;
   const scenario = state.activeScenario || dom.scenarioSelect.value;
+  const orientation = resolveOrientation(
+    selectedOrientation,
+    width,
+    height,
+    scenario
+  );
   const hexRadius = calculateAutoRadius(
     width,
     height,
@@ -95,8 +101,12 @@ export async function fetchAndRenderGrid() {
     renderCanvas(dom.canvas, dom.ctx);
     const seed = getBoardHexSeed();
     const seedLabel = seed !== null ? `${seed}` : "";
+    const isBestFit =
+      selectedOrientation === "best-fit" || selectedOrientation === "auto";
+    const orientationLabel = orientation === "flat" ? "Flat-Top" : "Pointy-Top";
+    const bestFitSuffix = isBestFit ? ` | Best Fit (${orientationLabel})` : "";
 
-    dom.statusText.textContent = `Seed: ${seedLabel} | ${getBoardHexTiles().length} HexTiles, ${getBoardPaths().length} paths (${width}×${height}px)`;
+    dom.statusText.textContent = `Seed: ${seedLabel} | ${getBoardHexTiles().length} HexTiles, ${getBoardPaths().length} paths (${width}×${height}px)${bestFitSuffix}`;
   } catch (err) {
     if (err.name !== "AbortError") {
       dom.statusText.textContent = `Error: ${err.message}`;

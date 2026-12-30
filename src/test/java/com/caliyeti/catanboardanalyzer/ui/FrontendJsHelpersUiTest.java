@@ -79,6 +79,43 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
 
   @Test
   @SuppressWarnings("unchecked")
+  void resolveBestFitOrientationMaximizesHexRadiusAndHandlesTiesAndExplicitOverrides() {
+    openApp();
+
+    Map<String, Object> result =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { resolveBestFitOrientation, resolveOrientation } ="
+                    + "   await import('/js/geometry.js');"
+                    + " return {"
+                    + "   landscape34: resolveBestFitOrientation(1200, 700, 'catan-3-4'),"
+                    + "   portrait34: resolveBestFitOrientation(400, 900, 'catan-3-4'),"
+                    + "   squareTie34: resolveBestFitOrientation(600, 600, 'catan-3-4'),"
+                    + "   landscape56: resolveBestFitOrientation(1200, 700, 'catan-5-6'),"
+                    + "   portrait56: resolveBestFitOrientation(400, 900, 'catan-5-6'),"
+                    + "   squareTie56: resolveBestFitOrientation(600, 600, 'catan-5-6'),"
+                    + "   bestFitOption: resolveOrientation('best-fit', 400, 900, 'catan-3-4'),"
+                    + "   autoOption: resolveOrientation('auto', 400, 900, 'catan-3-4'),"
+                    + "   explicitFlat: resolveOrientation('flat', 1200, 700, 'catan-3-4'),"
+                    + "   explicitPointy: resolveOrientation('pointy', 400, 900, 'catan-3-4')"
+                    + " };"
+                    + "}");
+
+    assertEquals("pointy", result.get("landscape34"));
+    assertEquals("flat", result.get("portrait34"));
+    assertEquals("pointy", result.get("squareTie34"));
+    assertEquals("flat", result.get("landscape56"));
+    assertEquals("pointy", result.get("portrait56"));
+    assertEquals("pointy", result.get("squareTie56"));
+    assertEquals("flat", result.get("bestFitOption"));
+    assertEquals("flat", result.get("autoOption"));
+    assertEquals("flat", result.get("explicitFlat"));
+    assertEquals("pointy", result.get("explicitPointy"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
   void isPointInPolygonClassifiesInsideOutsideAndInvalidPolygons() {
     openApp();
 
