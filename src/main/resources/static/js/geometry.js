@@ -45,6 +45,54 @@ export function calculateAutoRadius(width, height, orientation, scenario) {
 }
 
 /**
+ * Chooses the board orientation (`pointy` or `flat`) that maximizes the usable
+ * hex radius for the given canvas dimensions and scenario, falling back to
+ * `pointy` on ties.
+ *
+ * @param {number} canvasWidth
+ * @param {number} canvasHeight
+ * @param {string|number} scenario
+ * @returns {BoardOrientation}
+ */
+export function resolveBestFitOrientation(canvasWidth, canvasHeight, scenario) {
+  const pointyRadius = calculateAutoRadius(
+    canvasWidth,
+    canvasHeight,
+    "pointy",
+    scenario
+  );
+  const flatRadius = calculateAutoRadius(
+    canvasWidth,
+    canvasHeight,
+    "flat",
+    scenario
+  );
+  return flatRadius > pointyRadius ? "flat" : "pointy";
+}
+
+/**
+ * Resolves a dropdown orientation option (`best-fit`, `pointy`, or `flat`) into
+ * a concrete {@link BoardOrientation}.
+ *
+ * @param {OrientationOption|string} selectedOrientation
+ * @param {number} canvasWidth
+ * @param {number} canvasHeight
+ * @param {string|number} scenario
+ * @returns {BoardOrientation}
+ */
+export function resolveOrientation(
+  selectedOrientation,
+  canvasWidth,
+  canvasHeight,
+  scenario
+) {
+  if (selectedOrientation === "best-fit" || selectedOrientation === "auto") {
+    return resolveBestFitOrientation(canvasWidth, canvasHeight, scenario);
+  }
+  return selectedOrientation === "flat" ? "flat" : "pointy";
+}
+
+/**
  * Ray-casting point-in-polygon hit test.
  *
  * @param {number} px

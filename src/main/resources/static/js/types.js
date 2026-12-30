@@ -29,6 +29,10 @@
  */
 
 /**
+ * @typedef {BoardOrientation|'best-fit'} OrientationOption
+ */
+
+/**
  * @callback CssColorReader
  * @param {string} varName
  * @returns {string}
