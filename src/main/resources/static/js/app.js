@@ -16,9 +16,11 @@ import { scheduleFetch } from "./api.js";
 // ============================================================================
 
 /**
- * Generates a fresh board seed and triggers an immediate board fetch.
+ * Commits the selected scenario, generates a fresh board seed, and triggers an
+ * immediate board fetch.
  */
 export function handleShuffleClick() {
+  state.activeScenario = dom.scenarioSelect?.value || state.activeScenario;
   state.seed = Date.now();
   scheduleFetch(0);
 }
@@ -27,6 +29,8 @@ export function handleShuffleClick() {
  * Wires DOM event listeners and initializes responsive canvas observation.
  */
 export function initApp() {
+  state.activeScenario = dom.scenarioSelect?.value || "catan-3-4";
+
   dom.menuToggle?.addEventListener("click", handleMenuToggleClick);
   dom.terrainButtons.forEach((btn) =>
     btn.addEventListener("click", handleTerrainButtonClick)
@@ -39,7 +43,6 @@ export function initApp() {
   );
   dom.canvas?.addEventListener("click", handleCanvasClick);
   dom.orientationSelect?.addEventListener("change", () => scheduleFetch(0));
-  dom.scenarioSelect?.addEventListener("change", () => scheduleFetch(0));
   dom.shuffleBtn?.addEventListener("click", handleShuffleClick);
   document.addEventListener("click", handleDocumentClick);
   document.addEventListener("keydown", handleDocumentKeydown);

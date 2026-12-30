@@ -10,6 +10,7 @@ export const state = {
   intersectionMap: new Map(),
   pathMap: new Map(),
   harborMap: new Map(),
+  activeScenario: null,
   seed: Date.now(),
 
   // Viewport

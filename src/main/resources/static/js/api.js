@@ -39,7 +39,7 @@ export async function fetchAndRenderGrid() {
   if (width <= 0 || height <= 0) return;
 
   const orientation = dom.orientationSelect.value;
-  const scenario = dom.scenarioSelect.value;
+  const scenario = state.activeScenario || dom.scenarioSelect.value;
   const hexRadius = calculateAutoRadius(
     width,
     height,

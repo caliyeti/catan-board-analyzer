@@ -31,27 +31,27 @@
       <img src="images/favicon.svg" alt="" class="brand-icon" width="22" height="22">
       <span>Catan Properties</span>
     </h2>
-    <div class="control-group">
+    <section id="board-generation-group" class="control-group board-generation-group" aria-label="Generate New Board">
+      <div class="control-row">
+        <!-- TODO: Update the width of the dropdown -->
+        <!-- TODO: Update the select to searchable select with sticky selected at the top -->
+        <!-- TODO: Update the scenario-group-label background to be same as option-scenario-item -->
+        <!-- TODO: Update the color/style schema to that of scenario-group-label -->
+        <!-- TODO: When clicked on sticky-scenario-group-label, select it and collapse the dropdown -->
+        <label for="scenario-select"><strong>Scenario:</strong></label>
+        <select id="scenario-select">
+          <option value="catan-3-4" selected>Catan (3-4 P)</option>
+          <option value="catan-5-6">Catan (5-6 P)</option>
+        </select>
+      </div>
+      <button id="shuffle-btn" type="button">Generate New Board</button>
+    </section>
+    <div id="orientation-group" class="control-group orientation-group">
       <label for="orientation-select"><strong>Orientation:</strong></label>
       <select id="orientation-select">
         <option value="pointy" selected>Pointy-Top</option>
         <option value="flat">Flat-Top</option>
       </select>
-    </div>
-    <div class="control-group">
-      <!-- TODO: Update the width of the dropdown -->
-      <!-- TODO: Update the select to searchable select with sticky selected at the top -->
-      <!-- TODO: Update the scenario-group-label background to be same as option-scenario-item -->
-      <!-- TODO: Update the color/style schema to that of scenario-group-label -->
-      <!-- TODO: When clicked on sticky-scenario-group-label, select it and collapse the dropdown -->
-      <label for="scenario-select"><strong>Scenario:</strong></label>
-      <select id="scenario-select">
-        <option value="catan-3-4" selected>Catan (3-4 P)</option>
-        <option value="catan-5-6">Catan (5-6 P)</option>
-      </select>
-    </div>
-    <div class="control-group">
-      <button id="shuffle-btn" type="button">Shuffle Board</button>
     </div>
     <div class="control-group">
       <span id="selected-tile-info">Click a Harbor, Intersection, Path, HexTile to inspect or edit</span>
