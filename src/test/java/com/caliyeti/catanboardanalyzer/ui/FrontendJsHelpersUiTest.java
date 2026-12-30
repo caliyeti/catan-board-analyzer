@@ -1,0 +1,345 @@
+package com.caliyeti.catanboardanalyzer.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Verifies pure frontend ES module helpers (geometry, hit-testing math, token clearing, CSS theme
+ * token loading, and board-state lookups) in a real Chromium engine via dynamic {@code import()}.
+ */
+class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
+
+  private static final double EPSILON = 1e-6;
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void calculateAutoRadiusHandlesOrientationsScenariosAndMinimumClamp() {
+    openApp();
+
+    Map<String, Object> result =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { PADDING, calculateAutoRadius } = await import('/js/geometry.js');"
+                    + " return {"
+                    + "   padding: PADDING,"
+                    + "   pointy34: calculateAutoRadius(1000, 800, 'pointy', 'catan-3-4'),"
+                    + "   flat34: calculateAutoRadius(1000, 800, 'flat', 'catan-3-4'),"
+                    + "   pointy56: calculateAutoRadius(1000, 800, 'pointy', 'catan-5-6'),"
+                    + "   flat56: calculateAutoRadius(1000, 800, 'flat', 'catan-5-6'),"
+                    + "   numeric30: calculateAutoRadius(1000, 800, 'pointy', 30),"
+                    + "   widePointy: calculateAutoRadius(1400, 600, 'pointy', 'catan-3-4'),"
+                    + "   wideFlat: calculateAutoRadius(1400, 600, 'flat', 'catan-3-4'),"
+                    + "   tinyClamped: calculateAutoRadius(60, 60, 'pointy', 'catan-5-6')"
+                    + " };"
+                    + "}");
+
+    assertEquals(24, ((Number) result.get("padding")).intValue());
+
+    double sqrt3 = Math.sqrt(3.0);
+    double availW = 1000.0 - 48.0;
+    double availH = 800.0 - 48.0;
+
+    double expectedPointy34 = Math.min(availW / (6.2 * sqrt3), availH / 9.5);
+    double expectedFlat34 = Math.min(availW / 9.5, availH / (6.2 * sqrt3));
+    double expectedPointy56 = Math.min(availW / (7.2 * sqrt3), availH / 12.5);
+    double expectedFlat56 = Math.min(availW / 12.5, availH / (7.2 * sqrt3));
+
+    double pointy34 = ((Number) result.get("pointy34")).doubleValue();
+    double flat34 = ((Number) result.get("flat34")).doubleValue();
+    double pointy56 = ((Number) result.get("pointy56")).doubleValue();
+    double flat56 = ((Number) result.get("flat56")).doubleValue();
+    double numeric30 = ((Number) result.get("numeric30")).doubleValue();
+
+    assertEquals(expectedPointy34, pointy34, EPSILON);
+    assertEquals(expectedFlat34, flat34, EPSILON);
+    assertEquals(expectedPointy56, pointy56, EPSILON);
+    assertEquals(expectedFlat56, flat56, EPSILON);
+    assertEquals(pointy56, numeric30, EPSILON);
+
+    assertTrue(pointy56 < pointy34, "5-6 player board should yield a smaller radius than 3-4");
+    assertTrue(flat56 < flat34, "5-6 player flat board should yield a smaller radius than 3-4");
+
+    double widePointy = ((Number) result.get("widePointy")).doubleValue();
+    double wideFlat = ((Number) result.get("wideFlat")).doubleValue();
+    assertTrue(
+        widePointy > wideFlat,
+        "On a wide height-constrained viewport, pointy-top fits a larger radius than flat-top");
+
+    double tinyClamped = ((Number) result.get("tinyClamped")).doubleValue();
+    assertEquals(10.0, tinyClamped, EPSILON);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void isPointInPolygonClassifiesInsideOutsideAndInvalidPolygons() {
+    openApp();
+
+    Map<String, Object> result =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { isPointInPolygon } = await import('/js/geometry.js');"
+                    + " const square = [{x:0,y:0}, {x:10,y:0}, {x:10,y:10}, {x:0,y:10}];"
+                    + " const hex = Array.from({length: 6}, (_, i) => {"
+                    + "   const a = (Math.PI / 3) * i - Math.PI / 6;"
+                    + "   return { x: 100 + 50 * Math.cos(a), y: 100 + 50 * Math.sin(a) };"
+                    + " });"
+                    + " return {"
+                    + "   squareInside: isPointInPolygon(5, 5, square),"
+                    + "   squareOutsideRight: isPointInPolygon(15, 5, square),"
+                    + "   squareOutsideLeft: isPointInPolygon(-1, 5, square),"
+                    + "   hexCenter: isPointInPolygon(100, 100, hex),"
+                    + "   hexInnerOffset: isPointInPolygon(125, 100, hex),"
+                    + "   hexOutside: isPointInPolygon(160, 100, hex),"
+                    + "   nullPoly: isPointInPolygon(5, 5, null),"
+                    + "   emptyPoly: isPointInPolygon(5, 5, []),"
+                    + "   twoPoints: isPointInPolygon(5, 5, [{x:0,y:0}, {x:10,y:10}])"
+                    + " };"
+                    + "}");
+
+    assertEquals(Boolean.TRUE, result.get("squareInside"));
+    assertEquals(Boolean.FALSE, result.get("squareOutsideRight"));
+    assertEquals(Boolean.FALSE, result.get("squareOutsideLeft"));
+    assertEquals(Boolean.TRUE, result.get("hexCenter"));
+    assertEquals(Boolean.TRUE, result.get("hexInnerOffset"));
+    assertEquals(Boolean.FALSE, result.get("hexOutside"));
+    assertEquals(Boolean.FALSE, result.get("nullPoly"));
+    assertEquals(Boolean.FALSE, result.get("emptyPoly"));
+    assertEquals(Boolean.FALSE, result.get("twoPoints"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void pointToSegmentDistanceHandlesInteriorEndpointsAndZeroLengthSegments() {
+    openApp();
+
+    Map<String, Object> result =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { pointToSegmentDistance } = await import('/js/geometry.js');"
+                    + " return {"
+                    + "   onSegment: pointToSegmentDistance(5, 0, 0, 0, 10, 0),"
+                    + "   perpendicular: pointToSegmentDistance(5, 4, 0, 0, 10, 0),"
+                    + "   pastStart: pointToSegmentDistance(-3, 4, 0, 0, 10, 0),"
+                    + "   pastEnd: pointToSegmentDistance(13, 4, 0, 0, 10, 0),"
+                    + "   zeroLength: pointToSegmentDistance(5, 7, 2, 3, 2, 3)"
+                    + " };"
+                    + "}");
+
+    assertEquals(0.0, ((Number) result.get("onSegment")).doubleValue(), EPSILON);
+    assertEquals(4.0, ((Number) result.get("perpendicular")).doubleValue(), EPSILON);
+    assertEquals(5.0, ((Number) result.get("pastStart")).doubleValue(), EPSILON);
+    assertEquals(5.0, ((Number) result.get("pastEnd")).doubleValue(), EPSILON);
+    assertEquals(5.0, ((Number) result.get("zeroLength")).doubleValue(), EPSILON);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void getHarborPolygonBuildsOutwardFacingPentagonWithInteriorCenter() {
+    openApp();
+
+    Map<String, Object> result =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { getHarborPolygon, isPointInPolygon } ="
+                    + "   await import('/js/geometry.js');"
+                    + " const v1 = { x: 100, y: 50 };"
+                    + " const v2 = { x: 150, y: 50 };"
+                    + " const boardCenter = { x: 125, y: 150 };"
+                    + " const poly = getHarborPolygon(v1, v2, 0, -1, 40, boardCenter);"
+                    + " const flipped = getHarborPolygon(v1, v2, 0, 1, 40, boardCenter);"
+                    + " const zeroNormal = getHarborPolygon(v1, v2, 0, 0, 40, boardCenter);"
+                    + " return {"
+                    + "   pointCount: poly.points.length,"
+                    + "   gap: poly.gap,"
+                    + "   ox: poly.ox,"
+                    + "   oy: poly.oy,"
+                    + "   tx: poly.tx,"
+                    + "   ty: poly.ty,"
+                    + "   baseWidth: poly.baseWidth,"
+                    + "   height: poly.height,"
+                    + "   centerInside: isPointInPolygon("
+                    + "     poly.center.x, poly.center.y, poly.points),"
+                    + "   flippedOy: flipped.oy,"
+                    + "   zeroNormalOy: zeroNormal.oy"
+                    + " };"
+                    + "}");
+
+    assertEquals(5, ((Number) result.get("pointCount")).intValue());
+    assertEquals(4.8, ((Number) result.get("gap")).doubleValue(), EPSILON);
+    assertEquals(0.0, ((Number) result.get("ox")).doubleValue(), EPSILON);
+    assertEquals(-1.0, ((Number) result.get("oy")).doubleValue(), EPSILON);
+    assertEquals(1.0, ((Number) result.get("tx")).doubleValue(), EPSILON);
+    assertEquals(0.0, ((Number) result.get("ty")).doubleValue(), EPSILON);
+
+    double expectedBaseWidth = Math.min(50.0 * 0.78, 40.0 * 0.92);
+    double expectedHeight = 3.0 * Math.sqrt(3.0) * (expectedBaseWidth / 10.0);
+    assertEquals(expectedBaseWidth, ((Number) result.get("baseWidth")).doubleValue(), EPSILON);
+    assertEquals(expectedHeight, ((Number) result.get("height")).doubleValue(), EPSILON);
+    assertEquals(Boolean.TRUE, result.get("centerInside"));
+    assertEquals(-1.0, ((Number) result.get("flippedOy")).doubleValue(), EPSILON);
+    assertEquals(-1.0, ((Number) result.get("zeroNormalOy")).doubleValue(), EPSILON);
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void isClearTokenValueRecognizesClearTokensAndRejectsNumericTokens() {
+    openApp();
+
+    Map<String, Object> result =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { isClearTokenValue } = await import('/js/ui.js');"
+                    + " return {"
+                    + "   empty: isClearTokenValue(''),"
+                    + "   clearLower: isClearTokenValue('clear'),"
+                    + "   clearUpperPadded: isClearTokenValue('  CLEAR  '),"
+                    + "   noneValue: isClearTokenValue('none'),"
+                    + "   nullString: isClearTokenValue('NULL'),"
+                    + "   nullValue: isClearTokenValue(null),"
+                    + "   undefinedValue: isClearTokenValue(undefined),"
+                    + "   two: isClearTokenValue('2'),"
+                    + "   six: isClearTokenValue('6'),"
+                    + "   eight: isClearTokenValue('8'),"
+                    + "   twelve: isClearTokenValue('12'),"
+                    + "   zero: isClearTokenValue('0')"
+                    + " };"
+                    + "}");
+
+    assertEquals(Boolean.TRUE, result.get("empty"));
+    assertEquals(Boolean.TRUE, result.get("clearLower"));
+    assertEquals(Boolean.TRUE, result.get("clearUpperPadded"));
+    assertEquals(Boolean.TRUE, result.get("noneValue"));
+    assertEquals(Boolean.TRUE, result.get("nullString"));
+    assertEquals(Boolean.TRUE, result.get("nullValue"));
+    assertEquals(Boolean.TRUE, result.get("undefinedValue"));
+
+    assertEquals(Boolean.FALSE, result.get("two"));
+    assertEquals(Boolean.FALSE, result.get("six"));
+    assertEquals(Boolean.FALSE, result.get("eight"));
+    assertEquals(Boolean.FALSE, result.get("twelve"));
+    assertEquals(Boolean.FALSE, result.get("zero"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void cssThemeTokensLoadFromColorsCssWithoutMissingVariables() {
+    List<String> consoleWarnings = new ArrayList<>();
+    page.onConsoleMessage(
+        msg -> {
+          if ("warning".equals(msg.type())) {
+            consoleWarnings.add(msg.text());
+          }
+        });
+
+    openApp();
+
+    Map<String, Object> theme =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { loadThemeFromCss } = await import('/js/theme.js');"
+                    + " return loadThemeFromCss();"
+                    + "}");
+
+    assertTrue(
+        consoleWarnings.stream().noneMatch(w -> w.contains("Missing CSS color variable")),
+        () -> "Unexpected missing CSS color variable warnings: " + consoleWarnings);
+
+    Map<String, Map<String, Object>> terrains =
+        (Map<String, Map<String, Object>>) theme.get("terrains");
+    for (String key :
+        List.of("FOREST", "PASTURE", "FIELDS", "HILLS", "MOUNTAINS", "DESERT", "SEA")) {
+      Map<String, Object> style = terrains.get(key);
+      assertNotNull(style, "Missing terrain style: " + key);
+      assertFalse(String.valueOf(style.get("fill")).isBlank(), "Blank fill for " + key);
+      assertFalse(String.valueOf(style.get("text")).isBlank(), "Blank text for " + key);
+      assertFalse(String.valueOf(style.get("label")).isBlank(), "Blank label for " + key);
+    }
+    assertEquals("#2d6a4f", terrains.get("FOREST").get("fill"));
+    assertEquals("#e9d8a6", terrains.get("DESERT").get("fill"));
+
+    Map<String, Map<String, Object>> harbors =
+        (Map<String, Map<String, Object>>) theme.get("harbors");
+    for (String key : List.of("GENERIC", "WOOD", "SHEEP", "WHEAT", "BRICK", "ORE")) {
+      Map<String, Object> style = harbors.get(key);
+      assertNotNull(style, "Missing harbor style: " + key);
+      assertFalse(String.valueOf(style.get("fill")).isBlank(), "Blank harbor fill for " + key);
+      assertFalse(String.valueOf(style.get("text")).isBlank(), "Blank harbor text for " + key);
+      assertFalse(String.valueOf(style.get("ratio")).isBlank(), "Blank harbor ratio for " + key);
+      assertFalse(String.valueOf(style.get("label")).isBlank(), "Blank harbor label for " + key);
+    }
+    assertEquals("3:1", harbors.get("GENERIC").get("ratio"));
+    assertEquals("2:1", harbors.get("WOOD").get("ratio"));
+
+    Map<String, Map<String, Object>> paths = (Map<String, Map<String, Object>>) theme.get("paths");
+    for (String key : List.of("INLAND", "COASTAL", "SEA", "RIVER")) {
+      Map<String, Object> style = paths.get(key);
+      assertNotNull(style, "Missing path style: " + key);
+      assertFalse(String.valueOf(style.get("stroke")).isBlank(), "Blank stroke for " + key);
+      assertFalse(String.valueOf(style.get("hover")).isBlank(), "Blank hover for " + key);
+      assertFalse(String.valueOf(style.get("selected")).isBlank(), "Blank selected for " + key);
+      assertTrue(((Number) style.get("widthFactor")).doubleValue() > 0);
+    }
+
+    Map<String, Object> boardColors = (Map<String, Object>) theme.get("board");
+    for (String key :
+        List.of(
+            "terrainDefaultFill",
+            "hexSelectedStroke",
+            "hexLabelText",
+            "tokenChitFill",
+            "tokenChitStroke",
+            "tokenTextNormal",
+            "tokenTextHighProb",
+            "intersectionFill",
+            "intersectionSelectedFill",
+            "intersectionSelectedStroke",
+            "harborStroke",
+            "harborSelectedStroke")) {
+      assertNotNull(boardColors.get(key), "Missing board color key: " + key);
+      assertFalse(String.valueOf(boardColors.get(key)).isBlank(), "Blank board color: " + key);
+    }
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void touchingHexTilesHelperDeduplicatesAndSortsEndpointAdjacencies() {
+    openApp();
+
+    Map<String, Object> result =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { state, getBoardHarbors, getTouchingHexTilesForIntersections } ="
+                    + "   await import('/js/board-state.js');"
+                    + " const harbor = getBoardHarbors()[0];"
+                    + " const tiles = getTouchingHexTilesForIntersections(harbor.intersectionIds);"
+                    + " const expectedIds = [...new Set("
+                    + "   harbor.intersectionIds.flatMap("
+                    + "     (id) => state.intersectionMap.get(id)?.adjacentHexTileIds || []"
+                    + "   )"
+                    + " )].sort((a, b) => a - b);"
+                    + " return {"
+                    + "   actualIds: tiles.map((t) => t.id),"
+                    + "   expectedIds"
+                    + " };"
+                    + "}");
+
+    List<?> actualIds = (List<?>) result.get("actualIds");
+    List<?> expectedIds = (List<?>) result.get("expectedIds");
+    assertFalse(actualIds.isEmpty());
+    assertEquals(expectedIds, actualIds);
+  }
+}

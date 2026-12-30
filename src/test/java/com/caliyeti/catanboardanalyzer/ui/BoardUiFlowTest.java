@@ -1,0 +1,429 @@
+package com.caliyeti.catanboardanalyzer.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.microsoft.playwright.Locator;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/**
+ * End-to-end Playwright browser tests covering initial board load, scenario/orientation/shuffle
+ * controls, real {@code <canvas>} hit-testing, sidebar editing palettes, and mobile drawer toggle.
+ */
+class BoardUiFlowTest extends AbstractPlaywrightUiTest {
+
+  private static final String DEFAULT_INFO_PROMPT =
+      "Click a Harbor, Intersection, Path, HexTile to inspect or edit";
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void initialBoardLoadsDefaultCatan34ScenarioAndRendersCanvas() {
+    openApp();
+
+    assertEquals("pointy", page.locator("#orientation-select").inputValue());
+    assertEquals("catan-3-4", page.locator("#scenario-select").inputValue());
+    assertEquals(DEFAULT_INFO_PROMPT, page.locator("#selected-tile-info").textContent());
+
+    String statusText = page.locator("#status-text").textContent();
+    assertTrue(statusText.contains("Seed:"), "Status should display seed: " + statusText);
+    assertTrue(
+        statusText.contains("19 HexTiles, 72 paths"),
+        "Default catan-3-4 counts missing: " + statusText);
+
+    Map<String, Object> canvasStats =
+        (Map<String, Object>)
+            page.evaluate(
+                "() => {"
+                    + " const canvas = document.getElementById('board');"
+                    + " const ctx = canvas.getContext('2d');"
+                    + " const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;"
+                    + " let nonEmptyPixels = 0;"
+                    + " for (let i = 3; i < data.length; i += 4) {"
+                    + "   if (data[i] > 0) { nonEmptyPixels++; break; }"
+                    + " }"
+                    + " return {"
+                    + "   width: canvas.width,"
+                    + "   height: canvas.height,"
+                    + "   hasRenderedPixels: nonEmptyPixels > 0"
+                    + " };"
+                    + "}");
+
+    assertTrue(((Number) canvasStats.get("width")).intValue() > 0);
+    assertTrue(((Number) canvasStats.get("height")).intValue() > 0);
+    assertEquals(Boolean.TRUE, canvasStats.get("hasRenderedPixels"));
+  }
+
+  @Test
+  void switchingScenarioOrientationAndShufflingUpdatesBoard() {
+    openApp();
+
+    // Switch scenario: catan-3-4 -> catan-5-6 -> catan-3-4
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("scenario=catan-5-6")
+                && resp.status() == 200,
+        () -> page.selectOption("#scenario-select", "catan-5-6"));
+    page.waitForFunction(
+        "() => (document.getElementById('status-text')?.textContent || '')"
+            + ".includes('30 HexTiles, 109 paths')");
+
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("scenario=catan-3-4")
+                && resp.status() == 200,
+        () -> page.selectOption("#scenario-select", "catan-3-4"));
+    page.waitForFunction(
+        "() => (document.getElementById('status-text')?.textContent || '')"
+            + ".includes('19 HexTiles, 72 paths')");
+
+    // Switch orientation: pointy -> flat -> pointy and verify rendered hex vertex geometry
+    assertTrue(hasPointyTopAlignment(), "Initial board should use pointy-top hex alignment");
+
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("orientation=flat")
+                && resp.status() == 200,
+        () -> page.selectOption("#orientation-select", "flat"));
+    page.waitForFunction(
+        "async () => {"
+            + " const { getBoardHexTiles, getHexVertices } ="
+            + "   await import('/js/board-state.js');"
+            + " const tile = getBoardHexTiles()[0];"
+            + " if (!tile) return false;"
+            + " return getHexVertices(tile).some((v) => Math.abs(v.y - tile.centerY) < 1.0);"
+            + "}");
+    assertFalse(hasPointyTopAlignment(), "Flat-top hexes should not have pointy-top alignment");
+
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("orientation=pointy")
+                && resp.status() == 200,
+        () -> page.selectOption("#orientation-select", "pointy"));
+    page.waitForFunction(
+        "async () => {"
+            + " const { getBoardHexTiles, getHexVertices } ="
+            + "   await import('/js/board-state.js');"
+            + " const tile = getBoardHexTiles()[0];"
+            + " if (!tile) return false;"
+            + " return getHexVertices(tile).some((v) => Math.abs(v.x - tile.centerX) < 1.0);"
+            + "}");
+    assertTrue(hasPointyTopAlignment(), "Switching back should restore pointy-top alignment");
+
+    // Regenerate board via Shuffle button and verify seed changes
+    String beforeSeed = extractSeedLabel(page.locator("#status-text").textContent());
+    page.waitForTimeout(5);
+    page.waitForResponse(
+        resp -> resp.url().contains("/api/board") && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    waitForBoardReady();
+    String afterSeed = extractSeedLabel(page.locator("#status-text").textContent());
+    assertNotEquals(beforeSeed, afterSeed, "Shuffle Board should generate a new seed");
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void clickingHexTileHarborIntersectionAndPathUpdatesInspectorAndPalette() {
+    openApp();
+
+    Map<String, Object> targets =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { getBoardHexTiles, getBoardHarbors, getBoardIntersections,"
+                    + "   getBoardPaths, getPathEndpoints } = await import('/js/board-state.js');"
+                    + " const rect = document.getElementById('board').getBoundingClientRect();"
+                    + " const hex = getBoardHexTiles().find((t) => t.numberToken != null);"
+                    + " const harbor = getBoardHarbors()[0];"
+                    + " const intersection = getBoardIntersections()[0];"
+                    + " const harborPath = getBoardPaths().find((p) => p.id === harbor.edgeId);"
+                    + " const hpEnds = getPathEndpoints(harborPath);"
+                    + " const inlandPath = getBoardPaths().find((p) => p.type === 'INLAND');"
+                    + " const ipEnds = getPathEndpoints(inlandPath);"
+                    + " return {"
+                    + "   hex: { id: hex.id, terrain: hex.terrain, token: hex.numberToken,"
+                    + "     x: rect.left + hex.centerX, y: rect.top + hex.centerY },"
+                    + "   harbor: { id: harbor.id, type: harbor.type, edgeId: harbor.edgeId,"
+                    + "     x: rect.left + harbor._screenX, y: rect.top + harbor._screenY },"
+                    + "   intersection: { id: intersection.id,"
+                    + "     x: rect.left + intersection.x, y: rect.top + intersection.y },"
+                    + "   harborPath: { id: harborPath.id, harborType: harbor.type,"
+                    + "     x: rect.left + (hpEnds.start.x + hpEnds.end.x) / 2,"
+                    + "     y: rect.top + (hpEnds.start.y + hpEnds.end.y) / 2 },"
+                    + "   inlandPath: { id: inlandPath.id,"
+                    + "     x: rect.left + (ipEnds.start.x + ipEnds.end.x) / 2,"
+                    + "     y: rect.top + (ipEnds.start.y + ipEnds.end.y) / 2 }"
+                    + " };"
+                    + "}");
+
+    // 1. Click HexTile -> activates matching terrain & token buttons, never harbor buttons (#55)
+    Map<String, Object> hex = (Map<String, Object>) targets.get("hex");
+    clickPoint(hex);
+    String hexInfo = page.locator("#selected-tile-info").textContent();
+    assertTrue(
+        hexInfo.startsWith(
+            "HexTile #"
+                + hex.get("id")
+                + " "
+                + hex.get("terrain")
+                + " (Token "
+                + hex.get("token")
+                + ")"),
+        "Unexpected HexTile info: " + hexInfo);
+    assertEquals(List.of(hex.get("terrain")), activeDatasetValues(".terrain-btn", "terrain"));
+    assertEquals(
+        List.of(String.valueOf(hex.get("token"))), activeDatasetValues(".token-btn", "token"));
+    assertTrue(
+        activeDatasetValues(".harbor-btn", "harbor").isEmpty(),
+        "HexTile selection must not activate any Change Harbor button");
+
+    // 2. Click Harbor -> activates matching harbor button and lists Path, Intersections, HexTiles
+    Map<String, Object> harbor = (Map<String, Object>) targets.get("harbor");
+    clickPoint(harbor);
+    String harborInfo = page.locator("#selected-tile-info").textContent();
+    assertTrue(
+        harborInfo.startsWith(
+            "Harbor #"
+                + harbor.get("id")
+                + " "
+                + harbor.get("type")
+                + " | Path #"
+                + harbor.get("edgeId")),
+        "Unexpected Harbor info: " + harborInfo);
+    assertTrue(harborInfo.contains("Intersections ["));
+    assertTrue(harborInfo.contains("HexTiles ["));
+    assertEquals(List.of(harbor.get("type")), activeDatasetValues(".harbor-btn", "harbor"));
+    assertTrue(activeDatasetValues(".terrain-btn", "terrain").isEmpty());
+    assertTrue(activeDatasetValues(".token-btn", "token").isEmpty());
+
+    // 3. Click Intersection -> shows adjacent HexTiles and Paths, no active palette buttons
+    Map<String, Object> intersection = (Map<String, Object>) targets.get("intersection");
+    clickPoint(intersection);
+    String intersectionInfo = page.locator("#selected-tile-info").textContent();
+    assertTrue(
+        intersectionInfo.startsWith("Intersection #" + intersection.get("id") + " | HexTiles ["),
+        "Unexpected Intersection info: " + intersectionInfo);
+    assertTrue(intersectionInfo.contains("Paths ["));
+    assertTrue(activeDatasetValues(".terrain-btn", "terrain").isEmpty());
+    assertTrue(activeDatasetValues(".token-btn", "token").isEmpty());
+    assertTrue(activeDatasetValues(".harbor-btn", "harbor").isEmpty());
+
+    // 4. Click COASTAL Path with harbor -> highlights linked harbor button
+    Map<String, Object> harborPath = (Map<String, Object>) targets.get("harborPath");
+    clickPoint(harborPath);
+    String coastalPathInfo = page.locator("#selected-tile-info").textContent();
+    assertTrue(
+        coastalPathInfo.startsWith("Path #" + harborPath.get("id") + " COASTAL | HexTiles ["),
+        "Unexpected coastal Path info: " + coastalPathInfo);
+    assertTrue(coastalPathInfo.contains("Harbor: #"));
+    assertEquals(
+        List.of(harborPath.get("harborType")), activeDatasetValues(".harbor-btn", "harbor"));
+
+    // 5. Click INLAND Path -> shows path info, then second click toggles selection off
+    Map<String, Object> inlandPath = (Map<String, Object>) targets.get("inlandPath");
+    clickPoint(inlandPath);
+    String inlandPathInfo = page.locator("#selected-tile-info").textContent();
+    assertTrue(
+        inlandPathInfo.startsWith("Path #" + inlandPath.get("id") + " INLAND | HexTiles ["),
+        "Unexpected inland Path info: " + inlandPathInfo);
+    assertTrue(activeDatasetValues(".harbor-btn", "harbor").isEmpty());
+
+    clickPoint(inlandPath);
+    assertEquals(DEFAULT_INFO_PROMPT, page.locator("#selected-tile-info").textContent());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void editingTerrainAndNumberTokenViaSidebarButtonsUpdatesSelectedHexTile() {
+    openApp();
+
+    Map<String, Object> hex =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { getBoardHexTiles } = await import('/js/board-state.js');"
+                    + " const rect = document.getElementById('board').getBoundingClientRect();"
+                    + " const tile = getBoardHexTiles().find((t) => t.terrain !== 'DESERT');"
+                    + " return {"
+                    + "   id: tile.id,"
+                    + "   terrain: tile.terrain,"
+                    + "   x: rect.left + tile.centerX,"
+                    + "   y: rect.top + tile.centerY"
+                    + " };"
+                    + "}");
+
+    clickPoint(hex);
+
+    String targetTerrain = "MOUNTAINS".equals(hex.get("terrain")) ? "FOREST" : "MOUNTAINS";
+    page.locator(".terrain-btn[data-terrain='" + targetTerrain + "']").click();
+    assertTrue(
+        page.locator("#selected-tile-info")
+            .textContent()
+            .startsWith("HexTile #" + hex.get("id") + " " + targetTerrain));
+    assertEquals(List.of(targetTerrain), activeDatasetValues(".terrain-btn", "terrain"));
+
+    page.locator(".token-btn[data-token='8']").click();
+    assertTrue(page.locator("#selected-tile-info").textContent().contains("(Token 8)"));
+    assertEquals(List.of("8"), activeDatasetValues(".token-btn", "token"));
+
+    page.locator(".token-btn[data-token='clear']").click();
+    assertTrue(page.locator("#selected-tile-info").textContent().contains("(No Token)"));
+    assertEquals(List.of("clear"), activeDatasetValues(".token-btn", "token"));
+
+    // Setting terrain to DESERT automatically removes any number token
+    page.locator(".token-btn[data-token='6']").click();
+    assertTrue(page.locator("#selected-tile-info").textContent().contains("(Token 6)"));
+
+    page.locator(".terrain-btn[data-terrain='DESERT']").click();
+    assertTrue(
+        page.locator("#selected-tile-info")
+            .textContent()
+            .startsWith("HexTile #" + hex.get("id") + " DESERT (No Token)"));
+    assertEquals(List.of("DESERT"), activeDatasetValues(".terrain-btn", "terrain"));
+    assertEquals(List.of("clear"), activeDatasetValues(".token-btn", "token"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void editingRemovingAndAddingHarborViaSidebarButtons() {
+    openApp();
+
+    Map<String, Object> target =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { getBoardHarbors, getBoardPaths, getPathEndpoints } ="
+                    + "   await import('/js/board-state.js');"
+                    + " const rect = document.getElementById('board').getBoundingClientRect();"
+                    + " const harbor = getBoardHarbors()[0];"
+                    + " const path = getBoardPaths().find((p) => p.id === harbor.edgeId);"
+                    + " const ends = getPathEndpoints(path);"
+                    + " return {"
+                    + "   harborCount: getBoardHarbors().length,"
+                    + "   harborId: harbor.id,"
+                    + "   harborType: harbor.type,"
+                    + "   edgeId: harbor.edgeId,"
+                    + "   x: rect.left + harbor._screenX,"
+                    + "   y: rect.top + harbor._screenY,"
+                    + "   pathX: rect.left + (ends.start.x + ends.end.x) / 2,"
+                    + "   pathY: rect.top + (ends.start.y + ends.end.y) / 2"
+                    + " };"
+                    + "}");
+
+    int initialCount = ((Number) target.get("harborCount")).intValue();
+    assertEquals(9, initialCount);
+
+    // 1. Select existing harbor and change its type
+    clickPoint(target);
+    String updatedType = "WOOD".equals(target.get("harborType")) ? "ORE" : "WOOD";
+    page.locator(".harbor-btn[data-harbor='" + updatedType + "']").click();
+    assertTrue(
+        page.locator("#selected-tile-info")
+            .textContent()
+            .startsWith("Harbor #" + target.get("harborId") + " " + updatedType));
+    assertEquals(List.of(updatedType), activeDatasetValues(".harbor-btn", "harbor"));
+
+    // 2. Remove the selected harbor via NONE button
+    page.locator(".harbor-btn[data-harbor='NONE']").click();
+    assertEquals(DEFAULT_INFO_PROMPT, page.locator("#selected-tile-info").textContent());
+    assertEquals(initialCount - 1, getCurrentHarborCount());
+
+    // 3. Click the now-vacant coastal path and attach a new WHEAT harbor
+    page.mouse()
+        .click(
+            ((Number) target.get("pathX")).doubleValue(),
+            ((Number) target.get("pathY")).doubleValue());
+    assertTrue(
+        page.locator("#selected-tile-info")
+            .textContent()
+            .startsWith("Path #" + target.get("edgeId") + " COASTAL"));
+
+    page.locator(".harbor-btn[data-harbor='WHEAT']").click();
+    assertEquals(initialCount, getCurrentHarborCount());
+    String recreatedInfo = page.locator("#selected-tile-info").textContent();
+    assertTrue(
+        recreatedInfo.contains("WHEAT | Path #" + target.get("edgeId")),
+        "Recreated harbor info mismatch: " + recreatedInfo);
+    assertEquals(List.of("WHEAT"), activeDatasetValues(".harbor-btn", "harbor"));
+  }
+
+  @Test
+  void mobileViewportTogglesSidebarMenuDrawer() {
+    openAppWithViewport(390, 844);
+
+    Locator menuToggle = page.locator("#menu-toggle");
+    Locator sidebar = page.locator("#sidebar");
+
+    assertTrue(menuToggle.isVisible());
+    assertEquals("false", menuToggle.getAttribute("aria-expanded"));
+    assertEquals("☰ Menu", menuToggle.textContent().trim());
+    assertFalse(sidebar.isVisible());
+
+    // Open drawer via toggle button
+    menuToggle.click();
+    assertTrue(sidebar.isVisible());
+    assertEquals("true", menuToggle.getAttribute("aria-expanded"));
+    assertEquals("✕ Close", menuToggle.textContent().trim());
+
+    // Close drawer via Escape key
+    page.keyboard().press("Escape");
+    assertFalse(sidebar.isVisible());
+    assertEquals("false", menuToggle.getAttribute("aria-expanded"));
+    assertEquals("☰ Menu", menuToggle.textContent().trim());
+
+    // Reopen and close via toggle button
+    menuToggle.click();
+    assertTrue(sidebar.isVisible());
+    menuToggle.click();
+    assertFalse(sidebar.isVisible());
+    assertEquals("false", menuToggle.getAttribute("aria-expanded"));
+  }
+
+  private void clickPoint(Map<String, Object> target) {
+    page.mouse()
+        .click(
+            ((Number) target.get("x")).doubleValue(), ((Number) target.get("y")).doubleValue());
+  }
+
+  @SuppressWarnings("unchecked")
+  private List<String> activeDatasetValues(String selector, String datasetKey) {
+    return (List<String>)
+        page.evaluate(
+            "([sel, key]) => Array.from(document.querySelectorAll(sel + '.active'))"
+                + ".map((el) => el.dataset[key])",
+            List.of(selector, datasetKey));
+  }
+
+  private boolean hasPointyTopAlignment() {
+    return Boolean.TRUE.equals(
+        page.evaluate(
+            "async () => {"
+                + " const { getBoardHexTiles, getHexVertices } ="
+                + "   await import('/js/board-state.js');"
+                + " const tile = getBoardHexTiles()[0];"
+                + " return getHexVertices(tile).some((v) => Math.abs(v.x - tile.centerX) < 1.0);"
+                + "}"));
+  }
+
+  private int getCurrentHarborCount() {
+    return ((Number)
+            page.evaluate(
+                "async () => {"
+                    + " const { getBoardHarbors } = await import('/js/board-state.js');"
+                    + " return getBoardHarbors().length;"
+                    + "}"))
+        .intValue();
+  }
+
+  private static String extractSeedLabel(String statusText) {
+    int pipeIdx = statusText.indexOf('|');
+    return pipeIdx > 0 ? statusText.substring(0, pipeIdx).trim() : statusText.trim();
+  }
+}

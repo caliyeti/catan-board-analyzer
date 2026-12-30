@@ -730,10 +730,12 @@ tasks.register('allReports') {
 	group = 'reporting'
 	description = 'Runs tests and generates all project reports plus a unified offline dashboard at build/reports/index.html.'
 	dependsOn('test', 'todoReport', 'jsdocReport', 'openApiReport')
+	mustRunAfter('uiTest')
 
 	def reportsDirProvider = layout.buildDirectory.dir('reports')
 	def dashboardFileProvider = layout.buildDirectory.file('reports/index.html')
 	def testResultsDirProvider = layout.buildDirectory.dir('test-results/test')
+	def uiTestResultsDirProvider = layout.buildDirectory.dir('test-results/uiTest')
 	def openApiJsonProvider = layout.buildDirectory.file('docs/openapi.json')
 	def todoMdProvider = layout.buildDirectory.file('reports/todo/todo-report.md')
 	def jsdocHtmlProvider = layout.buildDirectory.file('reports/jsdoc/index.html')
@@ -772,6 +774,33 @@ tasks.register('allReports') {
 		def testSummary = totalTests > 0
 			? "${totalTests} test(s) executed (${totalTests - failedTotal - totalSkipped} passed, ${failedTotal} failed, ${totalSkipped} skipped) in ${String.format('%.2f', totalTime)}s."
 			: 'JUnit 5 HTML and XML test execution results.'
+
+		// 1b. Summarize Playwright UI JUnit XML test results (if uiTest was executed)
+		int uiTotalTests = 0
+		int uiTotalFailures = 0
+		int uiTotalErrors = 0
+		int uiTotalSkipped = 0
+		double uiTotalTime = 0.0
+		def uiTestResultsDir = uiTestResultsDirProvider.get().asFile
+		if (uiTestResultsDir.exists()) {
+			uiTestResultsDir.listFiles()?.findAll { it.name.startsWith('TEST-') && it.name.endsWith('.xml') }?.each { File xmlFile ->
+				def suite = new XmlSlurper().parse(xmlFile)
+				uiTotalTests += (suite.@tests.text() ?: '0') as int
+				uiTotalFailures += (suite.@failures.text() ?: '0') as int
+				uiTotalErrors += (suite.@errors.text() ?: '0') as int
+				uiTotalSkipped += (suite.@skipped.text() ?: '0') as int
+				uiTotalTime += (suite.@time.text() ?: '0') as double
+			}
+		}
+		int uiFailedTotal = uiTotalFailures + uiTotalErrors
+		def uiTestBadge = uiTotalTests == 0
+			? '<span class="badge badge-info">Optional</span>'
+			: (uiFailedTotal == 0
+				? "<span class=\"badge badge-ok\">${uiTotalTests} passed</span>"
+				: "<span class=\"badge badge-err\">${uiFailedTotal} failed / ${uiTotalTests} total</span>")
+		def uiTestSummary = uiTotalTests > 0
+			? "${uiTotalTests} Playwright test(s) executed (${uiTotalTests - uiFailedTotal - uiTotalSkipped} passed, ${uiFailedTotal} failed, ${uiTotalSkipped} skipped) in ${String.format('%.2f', uiTotalTime)}s."
+			: 'Run ./gradlew uiTest to execute headless Chromium Playwright tests for JS helpers and UI flows.'
 
 		// 2. Summarize TODO / FIXME counts
 		int todoCount = 0
@@ -855,6 +884,20 @@ tasks.register('allReports') {
     <div class="report-card">
       <div>
         <div class="card-header">
+          <h2>Frontend UI Tests (Playwright)</h2>
+          ${uiTestBadge}
+        </div>
+        <p>${escHtml(uiTestSummary)}</p>
+      </div>
+      ${uiTotalTests > 0 ? '''<div class="card-actions">
+        <a class="btn" href="tests/uiTest/index.html">Open UI Test Report</a>
+        <a class="btn btn-secondary" href="../test-results/uiTest/">JUnit XML</a>
+      </div>''' : ''}
+    </div>
+
+    <div class="report-card">
+      <div>
+        <div class="card-header">
           <h2>OpenAPI / REST Docs</h2>
           ${openApiBadge}
         </div>
@@ -932,6 +975,8 @@ tasks.register('allReports') {
           <tr><td>Unified Dashboard</td><td><code>./gradlew allReports</code></td><td><code>build/reports/index.html</code></td></tr>
           <tr><td>Test Report (HTML)</td><td><code>./gradlew test</code></td><td><code>build/reports/tests/test/index.html</code></td></tr>
           <tr><td>Test Results (XML)</td><td><code>./gradlew test</code></td><td><code>build/test-results/test/TEST-*.xml</code></td></tr>
+          <tr><td>Frontend UI Test Report (HTML)</td><td><code>./gradlew uiTest</code></td><td><code>build/reports/tests/uiTest/index.html</code></td></tr>
+          <tr><td>Frontend UI Test Results (XML)</td><td><code>./gradlew uiTest</code></td><td><code>build/test-results/uiTest/TEST-*.xml</code></td></tr>
           <tr><td>OpenAPI Report (HTML)</td><td><code>./gradlew openApiReport</code></td><td><code>build/reports/openapi/index.html</code></td></tr>
           <tr><td>OpenAPI Spec (JSON)</td><td><code>./gradlew generateOpenApiDocs</code></td><td><code>build/docs/openapi.json</code></td></tr>
           <tr><td>JSDoc Report (HTML)</td><td><code>./gradlew jsdocReport</code></td><td><code>build/reports/jsdoc/index.html</code></td></tr>

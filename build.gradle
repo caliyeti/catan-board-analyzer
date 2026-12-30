@@ -31,12 +31,37 @@ dependencies {
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-thymeleaf-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'com.microsoft.playwright:playwright:1.66.1'
 
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('test') {
-	useJUnitPlatform()
+	useJUnitPlatform {
+		excludeTags 'ui'
+	}
+}
+
+tasks.register('uiTest', Test) {
+	description = 'Runs Playwright for Java (JUnit 5) frontend JS helper and UI browser tests.'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	environment 'PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD', '1'
+	useJUnitPlatform {
+		includeTags 'ui'
+	}
+	shouldRunAfter tasks.named('test')
+}
+
+tasks.register('installPlaywrightChromium', JavaExec) {
+	description = 'Installs the Playwright Chromium browser binary (pass -PwithDeps on Linux CI).'
+	group = 'verification'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.microsoft.playwright.CLI'
+	args = project.hasProperty('withDeps')
+		? ['install', '--with-deps', 'chromium']
+		: ['install', 'chromium']
 }
 
 tasks.named('jar') {
