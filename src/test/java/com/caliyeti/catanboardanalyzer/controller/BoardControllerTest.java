@@ -1,0 +1,112 @@
+package com.caliyeti.catanboardanalyzer.controller;
+
+import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import jakarta.servlet.ServletException;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+@SpringBootTest
+class BoardControllerTest {
+
+  @Autowired private WebApplicationContext webApplicationContext;
+
+  private MockMvc mockMvc;
+
+  @BeforeEach
+  void setUp() {
+    this.mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
+  }
+
+  @Test
+  void getBoardUsesDefaultsAndReturnsValidCatan34Board() throws Exception {
+    mockMvc
+        .perform(get("/api/board"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.orientation").value("pointy"))
+        .andExpect(jsonPath("$.scenario").value("catan-3-4"))
+        .andExpect(jsonPath("$.hexRadius").value(38.0))
+        .andExpect(jsonPath("$.canvasWidth").value(600.0))
+        .andExpect(jsonPath("$.canvasHeight").value(600.0))
+        .andExpect(jsonPath("$.hexTiles", hasSize(19)))
+        .andExpect(jsonPath("$.intersections", hasSize(54)))
+        .andExpect(jsonPath("$.paths", hasSize(72)))
+        .andExpect(jsonPath("$.harbors", hasSize(9)));
+  }
+
+  @Test
+  void getBoardSupportsFlatCatan56AndDeterministicSeed() throws Exception {
+    String firstResponse =
+        mockMvc
+            .perform(
+                get("/api/board")
+                    .param("orientation", "flat")
+                    .param("scenario", "catan-5-6")
+                    .param("seed", "777"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.orientation").value("flat"))
+            .andExpect(jsonPath("$.scenario").value("catan-5-6"))
+            .andExpect(jsonPath("$.seed").value(777))
+            .andExpect(jsonPath("$.hexTiles", hasSize(30)))
+            .andExpect(jsonPath("$.intersections", hasSize(80)))
+            .andExpect(jsonPath("$.paths", hasSize(109)))
+            .andExpect(jsonPath("$.harbors", hasSize(11)))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    String secondResponse =
+        mockMvc
+            .perform(
+                get("/api/board")
+                    .param("orientation", "flat")
+                    .param("scenario", "catan-5-6")
+                    .param("seed", "777"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    assertEquals(firstResponse, secondResponse);
+  }
+
+  @Test
+  void getBoardClampsRadiusAndCanvasDimensions() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/board")
+                .param("hexRadius", "2.5")
+                .param("canvasWidth", "50.0")
+                .param("canvasHeight", "25.0")
+                .param("seed", "1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hexRadius").value(10.0))
+        .andExpect(jsonPath("$.canvasWidth").value(200.0))
+        .andExpect(jsonPath("$.canvasHeight").value(200.0));
+
+    mockMvc
+        .perform(get("/api/board").param("hexRadius", "500.0").param("seed", "1"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.hexRadius").value(120.0));
+  }
+
+  @Test
+  void getBoardRejectsUnsupportedScenario() {
+    ServletException thrown =
+        assertThrows(
+            ServletException.class,
+            () -> mockMvc.perform(get("/api/board").param("scenario", "invalid-scenario")));
+    assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
+  }
+}
