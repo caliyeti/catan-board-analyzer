@@ -44,7 +44,41 @@
           <option value="catan-5-6">Catan (5-6 P)</option>
         </select>
       </div>
+      <div class="control-row seed-row">
+        <label for="seed-input"><strong>Seed:</strong></label>
+        <div class="seed-input-wrapper">
+          <input
+            id="seed-input"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Random"
+            aria-describedby="seed-error"
+          >
+          <button
+            id="seed-clear-btn"
+            class="seed-clear-btn"
+            type="button"
+            title="Clear seed (use random)"
+            aria-label="Clear seed"
+            hidden
+          >✕</button>
+        </div>
+      </div>
+      <div id="seed-error" class="seed-error" role="alert" hidden></div>
       <button id="shuffle-btn" type="button">Generate New Board</button>
+      <div class="active-seed-row">
+        <span class="active-seed-label">Current Seed:</span>
+        <code id="active-seed-value" class="active-seed-value">—</code>
+        <button
+          id="copy-seed-btn"
+          class="copy-seed-btn"
+          type="button"
+          title="Copy current seed"
+          aria-label="Copy current seed"
+        >Copy</button>
+      </div>
     </section>
     <div id="orientation-group" class="control-group orientation-group">
       <label for="orientation-select"><strong>Orientation:</strong></label>

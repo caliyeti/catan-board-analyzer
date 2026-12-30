@@ -11,7 +11,7 @@ import {
 } from "./board-state.js";
 import { calculateAutoRadius, resolveOrientation } from "./geometry.js";
 import { renderCanvas } from "./board-renderer.js";
-import { dom, updateSelection } from "./ui.js";
+import { dom, updateActiveSeedDisplay, updateSelection } from "./ui.js";
 
 // ============================================================================
 // API & DATA FETCHING
@@ -22,6 +22,29 @@ let debounceTimer = null;
 
 /** @type {AbortController|null} */
 let activeController = null;
+
+/**
+ * Synchronizes the browser URL query parameters (`scenario` and `seed`) without
+ * pushing extra history entries.
+ *
+ * @param {string} scenario
+ * @param {string} seed
+ */
+export function syncUrlParams(scenario, seed) {
+  if (typeof window === "undefined" || !window.history?.replaceState) return;
+  try {
+    const url = new URL(window.location.href);
+    if (scenario) {
+      url.searchParams.set("scenario", scenario);
+    }
+    if (seed) {
+      url.searchParams.set("seed", seed);
+    }
+    window.history.replaceState(null, "", url.toString());
+  } catch (err) {
+    console.warn("Unable to sync URL parameters:", err);
+  }
+}
 
 /**
  * Fetches a board layout from `GET /api/board` for the current container size,
@@ -106,6 +129,8 @@ export async function fetchAndRenderGrid() {
     const orientationLabel = orientation === "flat" ? "Flat-Top" : "Pointy-Top";
     const bestFitSuffix = isBestFit ? ` | Best Fit (${orientationLabel})` : "";
 
+    updateActiveSeedDisplay(seedLabel);
+    syncUrlParams(scenario, seedLabel);
     dom.statusText.textContent = `Seed: ${seedLabel} | ${getBoardHexTiles().length} HexTiles, ${getBoardPaths().length} paths (${width}×${height}px)${bestFitSuffix}`;
   } catch (err) {
     if (err.name !== "AbortError") {

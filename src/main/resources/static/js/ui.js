@@ -41,6 +41,17 @@ export const dom = {
   scenarioSelect: /** @type {HTMLSelectElement|null} */ (
     document.getElementById("scenario-select")
   ),
+  seedInput: /** @type {HTMLInputElement|null} */ (
+    document.getElementById("seed-input")
+  ),
+  seedClearBtn: /** @type {HTMLButtonElement|null} */ (
+    document.getElementById("seed-clear-btn")
+  ),
+  seedError: document.getElementById("seed-error"),
+  activeSeedValue: document.getElementById("active-seed-value"),
+  copySeedBtn: /** @type {HTMLButtonElement|null} */ (
+    document.getElementById("copy-seed-btn")
+  ),
   shuffleBtn: /** @type {HTMLButtonElement|null} */ (
     document.getElementById("shuffle-btn")
   ),
@@ -52,6 +63,170 @@ export const dom = {
   tokenButtons: document.querySelectorAll(".token-btn"),
   harborButtons: document.querySelectorAll(".harbor-btn"),
 };
+
+// ============================================================================
+// SEED VALIDATION & DISPLAY HELPERS
+// ============================================================================
+
+const MIN_JAVA_LONG = -9223372036854775808n;
+const MAX_JAVA_LONG = 9223372036854775807n;
+
+/** @type {number|null} */
+let copyResetTimer = null;
+
+/**
+ * Validates and normalizes a raw seed input string against Java signed 64-bit
+ * `Long` bounds. Empty/blank input is valid and yields `{ valid: true, seed: null, error: null }`.
+ *
+ * @param {string|null|undefined} rawValue
+ * @returns {SeedParseResult}
+ */
+export function parseSeedInput(rawValue) {
+  const trimmed = (rawValue ?? "").trim();
+  if (trimmed === "") {
+    return { valid: true, seed: null, error: null };
+  }
+
+  if (!/^[+-]?\d+$/.test(trimmed)) {
+    return {
+      valid: false,
+      seed: null,
+      error: "Enter a whole number (or leave blank for random).",
+    };
+  }
+
+  try {
+    const parsed = BigInt(trimmed);
+    if (parsed < MIN_JAVA_LONG || parsed > MAX_JAVA_LONG) {
+      return {
+        valid: false,
+        seed: null,
+        error:
+          "Seed must be between -9223372036854775808 and 9223372036854775807.",
+      };
+    }
+    return { valid: true, seed: parsed.toString(), error: null };
+  } catch {
+    return {
+      valid: false,
+      seed: null,
+      error: "Enter a whole number (or leave blank for random).",
+    };
+  }
+}
+
+/**
+ * Generates a fresh timestamp-based seed string distinct from `previousSeed`.
+ *
+ * @param {string|number|null} [previousSeed=null]
+ * @returns {string}
+ */
+export function generateRandomSeed(previousSeed = null) {
+  let candidate = BigInt(Date.now());
+  if (previousSeed != null && candidate.toString() === String(previousSeed)) {
+    candidate += 1n;
+  }
+  return candidate.toString();
+}
+
+/**
+ * Shows or clears the inline seed validation message and invalid input state.
+ *
+ * @param {string|null} message
+ */
+export function setSeedError(message) {
+  if (dom.seedError) {
+    dom.seedError.textContent = message || "";
+    dom.seedError.hidden = !message;
+  }
+  if (dom.seedInput) {
+    dom.seedInput.classList.toggle("invalid", Boolean(message));
+    if (message) {
+      dom.seedInput.setAttribute("aria-invalid", "true");
+    } else {
+      dom.seedInput.removeAttribute("aria-invalid");
+    }
+  }
+}
+
+/**
+ * Shows the clear (`✕`) button inside the seed input whenever text is present.
+ */
+export function updateSeedClearButton() {
+  if (!dom.seedClearBtn || !dom.seedInput) return;
+  dom.seedClearBtn.hidden = dom.seedInput.value.length === 0;
+}
+
+/**
+ * Updates the active seed readout in the Generate New Board section.
+ *
+ * @param {string|number|null|undefined} seed
+ */
+export function updateActiveSeedDisplay(seed) {
+  if (!dom.activeSeedValue) return;
+  const text = seed != null && String(seed).trim() !== "" ? String(seed) : "—";
+  dom.activeSeedValue.textContent = text;
+  dom.activeSeedValue.title = text;
+}
+
+/**
+ * Handles typing inside `#seed-input`, updating the clear button and clearing
+ * stale validation errors.
+ */
+export function handleSeedInput() {
+  updateSeedClearButton();
+  setSeedError(null);
+}
+
+/**
+ * Clears `#seed-input`, resets any validation error, and refocuses the field.
+ */
+export function handleSeedClearClick() {
+  if (!dom.seedInput) return;
+  dom.seedInput.value = "";
+  updateSeedClearButton();
+  setSeedError(null);
+  dom.seedInput.focus();
+}
+
+/**
+ * Copies the current active seed to the clipboard and shows brief visual feedback.
+ *
+ * @returns {Promise<void>}
+ */
+export async function handleCopySeedClick() {
+  const seedText =
+    dom.activeSeedValue?.textContent?.trim() || String(state.seed || "");
+  if (!seedText || seedText === "—") return;
+
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(seedText);
+    } else {
+      const temp = document.createElement("textarea");
+      temp.value = seedText;
+      temp.setAttribute("readonly", "");
+      temp.style.position = "absolute";
+      temp.style.left = "-9999px";
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand("copy");
+      document.body.removeChild(temp);
+    }
+
+    if (dom.copySeedBtn) {
+      dom.copySeedBtn.textContent = "Copied!";
+      clearTimeout(copyResetTimer);
+      copyResetTimer = setTimeout(() => {
+        if (dom.copySeedBtn) {
+          dom.copySeedBtn.textContent = "Copy";
+        }
+      }, 1500);
+    }
+  } catch (err) {
+    console.error("Failed to copy seed:", err);
+  }
+}
 
 // ============================================================================
 // SELECTION INSPECTOR & PALETTE HELPERS

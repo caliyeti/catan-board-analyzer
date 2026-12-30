@@ -271,6 +271,65 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
 
   @Test
   @SuppressWarnings("unchecked")
+  void parseSeedInputAndGenerateRandomSeedValidateJavaLongBounds() {
+    openApp();
+
+    Map<String, Object> result =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { parseSeedInput, generateRandomSeed } = await import('/js/ui.js');"
+                    + " const fixedNow = String(Date.now());"
+                    + " return {"
+                    + "   blank: parseSeedInput('   '),"
+                    + "   positive: parseSeedInput('42'),"
+                    + "   paddedPlus: parseSeedInput('  +007 '),"
+                    + "   negative: parseSeedInput('-99'),"
+                    + "   maxLong: parseSeedInput('9223372036854775807'),"
+                    + "   minLong: parseSeedInput('-9223372036854775808'),"
+                    + "   overflowPos: parseSeedInput('9223372036854775808'),"
+                    + "   overflowNeg: parseSeedInput('-9223372036854775809'),"
+                    + "   letters: parseSeedInput('abc'),"
+                    + "   decimal: parseSeedInput('12.5'),"
+                    + "   nextDistinct: generateRandomSeed(fixedNow) !== fixedNow"
+                    + " };"
+                    + "}");
+
+    Map<String, Object> blank = (Map<String, Object>) result.get("blank");
+    assertEquals(Boolean.TRUE, blank.get("valid"));
+    assertEquals(null, blank.get("seed"));
+
+    Map<String, Object> positive = (Map<String, Object>) result.get("positive");
+    assertEquals(Boolean.TRUE, positive.get("valid"));
+    assertEquals("42", positive.get("seed"));
+
+    Map<String, Object> paddedPlus = (Map<String, Object>) result.get("paddedPlus");
+    assertEquals(Boolean.TRUE, paddedPlus.get("valid"));
+    assertEquals("7", paddedPlus.get("seed"));
+
+    Map<String, Object> negative = (Map<String, Object>) result.get("negative");
+    assertEquals(Boolean.TRUE, negative.get("valid"));
+    assertEquals("-99", negative.get("seed"));
+
+    Map<String, Object> maxLong = (Map<String, Object>) result.get("maxLong");
+    assertEquals(Boolean.TRUE, maxLong.get("valid"));
+    assertEquals("9223372036854775807", maxLong.get("seed"));
+
+    Map<String, Object> minLong = (Map<String, Object>) result.get("minLong");
+    assertEquals(Boolean.TRUE, minLong.get("valid"));
+    assertEquals("-9223372036854775808", minLong.get("seed"));
+
+    for (String badKey : List.of("overflowPos", "overflowNeg", "letters", "decimal")) {
+      Map<String, Object> bad = (Map<String, Object>) result.get(badKey);
+      assertEquals(Boolean.FALSE, bad.get("valid"), "Expected invalid for " + badKey);
+      assertFalse(String.valueOf(bad.get("error")).isBlank(), "Expected error message for " + badKey);
+    }
+
+    assertEquals(Boolean.TRUE, result.get("nextDistinct"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
   void cssThemeTokensLoadFromColorsCssWithoutMissingVariables() {
     List<String> consoleWarnings = new ArrayList<>();
     page.onConsoleMessage(

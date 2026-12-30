@@ -109,4 +109,24 @@ class BoardControllerTest {
             () -> mockMvc.perform(get("/api/board").param("scenario", "invalid-scenario")));
     assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
   }
+
+  @Test
+  void getBoardSupportsNegativeAndBoundaryLongSeedsAndRejectsNonNumericSeed() throws Exception {
+    mockMvc
+        .perform(get("/api/board").param("seed", "-42"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.seed").value(-42L));
+
+    mockMvc
+        .perform(get("/api/board").param("seed", String.valueOf(Long.MAX_VALUE)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.seed").value(Long.MAX_VALUE));
+
+    mockMvc
+        .perform(get("/api/board").param("seed", String.valueOf(Long.MIN_VALUE)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.seed").value(Long.MIN_VALUE));
+
+    mockMvc.perform(get("/api/board").param("seed", "not-a-number")).andExpect(status().isBadRequest());
+  }
 }

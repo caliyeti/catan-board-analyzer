@@ -1,6 +1,13 @@
 import { state } from "./board-state.js";
 import {
   dom,
+  parseSeedInput,
+  generateRandomSeed,
+  setSeedError,
+  updateSeedClearButton,
+  handleSeedInput,
+  handleSeedClearClick,
+  handleCopySeedClick,
   handleMenuToggleClick,
   handleTerrainButtonClick,
   handleTokenButtonClick,
@@ -16,20 +23,74 @@ import { scheduleFetch } from "./api.js";
 // ============================================================================
 
 /**
- * Commits the selected scenario, generates a fresh board seed, and triggers an
- * immediate board fetch.
+ * Applies optional `?scenario=` and `?seed=` URL query parameters on startup.
+ */
+export function applyInitialUrlParams() {
+  const params = new URLSearchParams(window.location.search);
+
+  const urlScenario = params.get("scenario");
+  if (urlScenario && dom.scenarioSelect) {
+    const normalized = urlScenario.trim().toLowerCase();
+    const matchedOption = Array.from(dom.scenarioSelect.options).find(
+      (opt) => opt.value.toLowerCase() === normalized
+    );
+    if (matchedOption) {
+      dom.scenarioSelect.value = matchedOption.value;
+    }
+  }
+  state.activeScenario = dom.scenarioSelect?.value || "catan-3-4";
+
+  const urlSeed = params.get("seed");
+  if (urlSeed !== null && urlSeed.trim() !== "") {
+    const parsed = parseSeedInput(urlSeed);
+    if (parsed.valid && parsed.seed !== null) {
+      state.seed = parsed.seed;
+      setSeedError(null);
+      return;
+    }
+    setSeedError(`Invalid URL seed "${urlSeed}". Generated a random board instead.`);
+  }
+
+  state.seed = generateRandomSeed();
+}
+
+/**
+ * Validates any entered seed, commits the selected scenario, generates a fresh
+ * seed when blank, and triggers an immediate board fetch.
  */
 export function handleShuffleClick() {
+  const parsed = parseSeedInput(dom.seedInput?.value ?? "");
+  if (!parsed.valid) {
+    setSeedError(parsed.error);
+    dom.seedInput?.focus();
+    return;
+  }
+
+  setSeedError(null);
   state.activeScenario = dom.scenarioSelect?.value || state.activeScenario;
-  state.seed = Date.now();
+  state.seed =
+    parsed.seed !== null ? parsed.seed : generateRandomSeed(state.seed);
   scheduleFetch(0);
+}
+
+/**
+ * Submits board generation when pressing Enter inside `#seed-input`.
+ *
+ * @param {KeyboardEvent} event
+ */
+export function handleSeedKeydown(event) {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    handleShuffleClick();
+  }
 }
 
 /**
  * Wires DOM event listeners and initializes responsive canvas observation.
  */
 export function initApp() {
-  state.activeScenario = dom.scenarioSelect?.value || "catan-3-4";
+  applyInitialUrlParams();
+  updateSeedClearButton();
 
   dom.menuToggle?.addEventListener("click", handleMenuToggleClick);
   dom.terrainButtons.forEach((btn) =>
@@ -43,6 +104,10 @@ export function initApp() {
   );
   dom.canvas?.addEventListener("click", handleCanvasClick);
   dom.orientationSelect?.addEventListener("change", () => scheduleFetch(0));
+  dom.seedInput?.addEventListener("input", handleSeedInput);
+  dom.seedInput?.addEventListener("keydown", handleSeedKeydown);
+  dom.seedClearBtn?.addEventListener("click", handleSeedClearClick);
+  dom.copySeedBtn?.addEventListener("click", handleCopySeedClick);
   dom.shuffleBtn?.addEventListener("click", handleShuffleClick);
   document.addEventListener("click", handleDocumentClick);
   document.addEventListener("keydown", handleDocumentKeydown);

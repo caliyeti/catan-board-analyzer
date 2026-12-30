@@ -11,7 +11,7 @@ export const state = {
   pathMap: new Map(),
   harborMap: new Map(),
   activeScenario: null,
-  seed: Date.now(),
+  seed: String(Date.now()),
 
   // Viewport
   cssSize: { width: 0, height: 0 },
@@ -38,9 +38,12 @@ export function clearSelection() {
   state.selectedHarborId = null;
 }
 
-/** @returns {number|null} */
+/** @returns {string|null} */
 export function getBoardHexSeed() {
-  return state.boardData?.seed ?? null;
+  if (state.seed != null && String(state.seed).trim() !== "") {
+    return String(state.seed);
+  }
+  return state.boardData?.seed != null ? String(state.boardData.seed) : null;
 }
 
 /** @returns {HexTile[]} */
