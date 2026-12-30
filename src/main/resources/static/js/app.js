@@ -507,6 +507,43 @@ function getPathEndpoints(path) {
 }
 
 /**
+ * Collects, deduplicates, and sorts (by tile ID) all hex tiles touched by the
+ * given endpoint intersections, falling back to `fallbackTileIds` when
+ * intersection adjacency data is unavailable.
+ *
+ * @param {number[]} intersectionIds
+ * @param {number[]} [fallbackTileIds=[]]
+ * @returns {HexTile[]}
+ */
+function getTouchingHexTilesForIntersections(
+  intersectionIds,
+  fallbackTileIds = []
+) {
+  const tileMap = new Map();
+
+  for (const intersectionId of intersectionIds || []) {
+    const intersection = state.intersectionMap.get(intersectionId);
+    for (const tileId of intersection?.adjacentHexTileIds || []) {
+      const tile = state.hexTileMap.get(tileId);
+      if (tile && !tileMap.has(tile.id)) {
+        tileMap.set(tile.id, tile);
+      }
+    }
+  }
+
+  if (tileMap.size === 0) {
+    for (const tileId of fallbackTileIds || []) {
+      const tile = state.hexTileMap.get(tileId);
+      if (tile && !tileMap.has(tile.id)) {
+        tileMap.set(tile.id, tile);
+      }
+    }
+  }
+
+  return [...tileMap.values()].sort((a, b) => a.id - b.id);
+}
+
+/**
  * @param {number} harborId
  */
 function removeHarbor(harborId) {
@@ -1117,9 +1154,10 @@ function updateSelection({
             )
           : [];
 
-    const touchingHexTiles = (path?.adjacentHexTileIds || [])
-        .map((id) => state.hexTileMap.get(id))
-        .filter(Boolean);
+    const touchingHexTiles = getTouchingHexTilesForIntersections(
+        intersectionIds,
+        path?.adjacentHexTileIds
+    );
 
     const terrainText = touchingHexTiles.length
                         ? touchingHexTiles
@@ -1188,9 +1226,15 @@ function updateSelection({
   }
 
   if (path) {
-    const touchingHexTiles = (path.adjacentHexTileIds || [])
-        .map((id) => state.hexTileMap.get(id))
-        .filter(Boolean);
+    const intersectionIds = [
+      path.startIntersectionId,
+      path.endIntersectionId,
+    ].filter((id) => id != null);
+
+    const touchingHexTiles = getTouchingHexTilesForIntersections(
+        intersectionIds,
+        path.adjacentHexTileIds
+    );
 
     const terrainText = touchingHexTiles.length
                         ? touchingHexTiles
@@ -1201,10 +1245,6 @@ function updateSelection({
                             .join(", ")
                         : "None";
 
-    const intersectionIds = [
-      path.startIntersectionId,
-      path.endIntersectionId,
-    ].filter((id) => id != null);
     const intersectionsText = intersectionIds.length
                               ? `[${intersectionIds.join(", ")}]`
                               : "[]";
