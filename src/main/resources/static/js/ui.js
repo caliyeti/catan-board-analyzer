@@ -1,0 +1,521 @@
+import {
+  state,
+  clearSelection,
+  getBoardPaths,
+  getBoardHarbors,
+  getTouchingHexTilesForIntersections,
+  removeHarbor,
+  getSelectedHexTile,
+  getSelectedPath,
+  getSelectedHarbor,
+} from "./board-state.js";
+import {
+  findClickedHarbor,
+  findClickedIntersection,
+  findClickedPath,
+  findClickedHexTile,
+} from "./geometry.js";
+import { renderCanvas } from "./board-renderer.js";
+
+// ============================================================================
+// DOM ELEMENTS
+// ============================================================================
+
+const canvas = /** @type {HTMLCanvasElement|null} */ (document.getElementById("board"));
+
+/** @type {DomElements} */
+export const dom = {
+  // Layout & Navigation
+  menuToggle: document.getElementById("menu-toggle"),
+  sidebar: document.getElementById("sidebar"),
+
+  // Canvas & Context
+  container: document.getElementById("canvas-container"),
+  canvas,
+  ctx: canvas?.getContext("2d"),
+
+  // Board Controls & Status
+  orientationSelect: /** @type {HTMLSelectElement|null} */ (
+    document.getElementById("orientation-select")
+  ),
+  scenarioSelect: /** @type {HTMLSelectElement|null} */ (
+    document.getElementById("scenario-select")
+  ),
+  shuffleBtn: /** @type {HTMLButtonElement|null} */ (
+    document.getElementById("shuffle-btn")
+  ),
+  selectedHexTileInfo: document.getElementById("selected-tile-info"),
+  statusText: document.getElementById("status-text"),
+
+  // Tool Palettes
+  terrainButtons: document.querySelectorAll(".terrain-btn"),
+  tokenButtons: document.querySelectorAll(".token-btn"),
+  harborButtons: document.querySelectorAll(".harbor-btn"),
+};
+
+// ============================================================================
+// SELECTION INSPECTOR & PALETTE HELPERS
+// ============================================================================
+
+/**
+ * Removes the `active` class from every terrain, token, and harbor palette button.
+ */
+export function clearAllPaletteButtons() {
+  [
+    ...dom.terrainButtons,
+    ...dom.tokenButtons,
+    ...dom.harborButtons,
+  ].forEach((btn) => btn.classList.remove("active"));
+}
+
+/**
+ * Returns true if the given token button dataset value represents clearing a token.
+ *
+ * @param {string|null|undefined} rawToken
+ * @returns {boolean}
+ */
+export function isClearTokenValue(rawToken) {
+  const normalized = (rawToken || "").trim().toLowerCase();
+  return ["", "clear", "none", "null"].includes(normalized);
+}
+
+/**
+ * Updates `#selected-tile-info` and synchronizes active palette button highlights
+ * for the currently selected board entity.
+ *
+ * @param {BoardSelection} [selection]
+ */
+export function updateSelection({
+  hexTile = null,
+  path = null,
+  intersection = null,
+  harbor = null,
+} = {}) {
+  clearAllPaletteButtons();
+
+  if (harbor) {
+    const harborPath = state.pathMap.get(harbor.edgeId) || null;
+
+    const intersectionIds =
+      Array.isArray(harbor.intersectionIds) && harbor.intersectionIds.length
+        ? harbor.intersectionIds
+        : harborPath
+          ? [harborPath.startIntersectionId, harborPath.endIntersectionId].filter(
+              (id) => id != null
+            )
+          : [];
+
+    const touchingHexTiles = getTouchingHexTilesForIntersections(
+      intersectionIds,
+      harborPath?.adjacentHexTileIds
+    );
+
+    const terrainText = touchingHexTiles.length
+      ? touchingHexTiles
+          .map((t) => {
+            const token = t.numberToken != null ? ` ${t.numberToken}` : "";
+            return `#${t.id} ${t.terrain}${token}`;
+          })
+          .join(", ")
+      : "None";
+
+    const intersectionsText = intersectionIds.length
+      ? `[${intersectionIds.join(", ")}]`
+      : "[]";
+
+    dom.selectedHexTileInfo.textContent = `Harbor #${harbor.id} ${harbor.type} | Path #${harbor.edgeId} | Intersections ${intersectionsText} | HexTiles [${terrainText}]`;
+
+    dom.harborButtons.forEach((btn) => {
+      const isMatch = btn.dataset.harbor === harbor.type;
+      btn.classList.toggle("active", isMatch);
+      if (isMatch) state.brushHarbor = harbor.type;
+    });
+    return;
+  }
+
+  if (intersection) {
+    const touchingHexTiles = (intersection.adjacentHexTileIds || [])
+      .map((id) => state.hexTileMap.get(id))
+      .filter(Boolean);
+
+    const terrainText = touchingHexTiles.length
+      ? touchingHexTiles
+          .map((t) => {
+            const token = t.numberToken != null ? ` ${t.numberToken}` : "";
+            return `#${t.id} ${t.terrain}${token}`;
+          })
+          .join(", ")
+      : "None";
+
+    const pathsText = (intersection.adjacentPathIds || []).join(", ");
+
+    const linkedMap = new Map();
+    for (const h of getBoardHarbors()) {
+      if (
+        Array.isArray(h.intersectionIds) &&
+        h.intersectionIds.includes(intersection.id)
+      ) {
+        linkedMap.set(h.id, h);
+      }
+    }
+    for (const pathId of intersection.adjacentPathIds || []) {
+      const h = state.pathMap.get(pathId)?.harbor;
+      if (h && !linkedMap.has(h.id)) {
+        linkedMap.set(h.id, h);
+      }
+    }
+
+    const linkedHarbors = [...linkedMap.values()];
+    const harborText = linkedHarbors.length
+      ? ` | ${linkedHarbors.length === 1 ? "Harbor" : "Harbors"}: ${linkedHarbors
+          .map((h) => `#${h.id} ${h.type}`)
+          .join(", ")}`
+      : "";
+
+    dom.selectedHexTileInfo.textContent = `Intersection #${intersection.id} | HexTiles [${terrainText}] | Paths [${pathsText}]${harborText}`;
+    return;
+  }
+
+  if (path) {
+    const intersectionIds = [
+      path.startIntersectionId,
+      path.endIntersectionId,
+    ].filter((id) => id != null);
+
+    const touchingHexTiles = getTouchingHexTilesForIntersections(
+      intersectionIds,
+      path.adjacentHexTileIds
+    );
+
+    const terrainText = touchingHexTiles.length
+      ? touchingHexTiles
+          .map((t) => {
+            const token = t.numberToken != null ? ` ${t.numberToken}` : "";
+            return `#${t.id} ${t.terrain}${token}`;
+          })
+          .join(", ")
+      : "None";
+
+    const intersectionsText = intersectionIds.length
+      ? `[${intersectionIds.join(", ")}]`
+      : "[]";
+
+    const linkedMap = new Map();
+    if (path.harbor) {
+      linkedMap.set(path.harbor.id, path.harbor);
+    }
+    for (const h of getBoardHarbors()) {
+      if (h.edgeId === path.id && !linkedMap.has(h.id)) {
+        linkedMap.set(h.id, h);
+      }
+    }
+
+    const linkedHarbors = [...linkedMap.values()];
+    const harborText = linkedHarbors.length
+      ? ` | ${linkedHarbors.length === 1 ? "Harbor" : "Harbors"}: ${linkedHarbors
+          .map((h) => `#${h.id} ${h.type}`)
+          .join(", ")}`
+      : "";
+
+    dom.selectedHexTileInfo.textContent = `Path #${path.id} ${path.type} | HexTiles [${terrainText}] | Intersections ${intersectionsText}${harborText}`;
+
+    if (path.type === "COASTAL" && linkedHarbors.length === 1) {
+      const matchType = linkedHarbors[0].type;
+      dom.harborButtons.forEach((btn) => {
+        const isMatch = btn.dataset.harbor === matchType;
+        btn.classList.toggle("active", isMatch);
+        if (isMatch) state.brushHarbor = matchType;
+      });
+    }
+    return;
+  }
+
+  if (hexTile) {
+    const tokenText =
+      hexTile.numberToken != null ? `Token ${hexTile.numberToken}` : "No Token";
+
+    const intersectionIds = Array.isArray(hexTile.intersectionIds)
+      ? hexTile.intersectionIds
+      : [];
+    const intersectionsText = intersectionIds.length
+      ? `[${intersectionIds.join(", ")}]`
+      : "[]";
+
+    const pathIds = getBoardPaths()
+      .filter((p) => (p.adjacentHexTileIds || []).includes(hexTile.id))
+      .map((p) => p.id);
+    const pathsText = pathIds.length ? `[${pathIds.join(", ")}]` : "[]";
+
+    const linkedMap = new Map();
+    for (const h of getBoardHarbors()) {
+      const touchesPath = pathIds.includes(h.edgeId);
+      const touchesIntersection =
+        Array.isArray(h.intersectionIds) &&
+        h.intersectionIds.some((id) => intersectionIds.includes(id));
+      if (touchesPath || touchesIntersection) {
+        linkedMap.set(h.id, h);
+      }
+    }
+    const linkedHarbors = [...linkedMap.values()];
+    const harborText = linkedHarbors.length
+      ? ` | ${linkedHarbors.length === 1 ? "Harbor" : "Harbors"}: ${linkedHarbors
+          .map((h) => `#${h.id} ${h.type}`)
+          .join(", ")}`
+      : "";
+
+    dom.selectedHexTileInfo.textContent = `HexTile #${hexTile.id} ${hexTile.terrain} (${tokenText}) | Axial (${hexTile.q}, ${hexTile.r}) | Paths ${pathsText} | Intersections ${intersectionsText}${harborText}`;
+
+    dom.terrainButtons.forEach((btn) => {
+      const isMatch = btn.dataset.terrain === hexTile.terrain;
+      btn.classList.toggle("active", isMatch);
+      if (isMatch) state.brushTerrain = hexTile.terrain;
+    });
+
+    dom.tokenButtons.forEach((btn) => {
+      const rawToken = btn.dataset.token;
+      const isMatch =
+        hexTile.numberToken == null
+          ? isClearTokenValue(rawToken)
+          : !isClearTokenValue(rawToken) &&
+            Number(rawToken) === hexTile.numberToken;
+      btn.classList.toggle("active", isMatch);
+      if (isMatch) state.brushToken = rawToken;
+    });
+    return;
+  }
+
+  dom.selectedHexTileInfo.textContent =
+    "Click a Harbor, Intersection, Path, HexTile to inspect or edit";
+}
+
+// ============================================================================
+// SIDEBAR, PALETTE & CANVAS EVENT HANDLERS
+// ============================================================================
+
+/**
+ * Opens or closes the mobile sidebar drawer and updates toggle button state.
+ *
+ * @param {boolean} isOpen
+ */
+export function setSidebarOpen(isOpen) {
+  if (!dom.sidebar || !dom.menuToggle) return;
+  dom.sidebar.classList.toggle("open", isOpen);
+  dom.menuToggle.setAttribute("aria-expanded", String(isOpen));
+  dom.menuToggle.textContent = isOpen ? "✕ Close" : "☰ Menu";
+}
+
+/**
+ * Closes the mobile sidebar drawer when clicking outside the drawer and menu toggle.
+ *
+ * @param {MouseEvent} event
+ */
+export function handleDocumentClick(event) {
+  if (!dom.sidebar?.classList.contains("open")) return;
+  const target = event.target;
+  if (
+    target instanceof Node &&
+    !dom.sidebar.contains(target) &&
+    !dom.menuToggle?.contains(target)
+  ) {
+    setSidebarOpen(false);
+  }
+}
+
+/**
+ * Toggles the mobile sidebar drawer open or closed.
+ */
+export function handleMenuToggleClick() {
+  const isOpen = dom.sidebar.classList.toggle("open");
+  dom.menuToggle.setAttribute("aria-expanded", String(isOpen));
+  dom.menuToggle.textContent = isOpen ? "✕ Close" : "☰ Menu";
+}
+
+/**
+ * Closes the mobile sidebar drawer on Escape key press and restores focus.
+ *
+ * @param {KeyboardEvent} event
+ */
+export function handleDocumentKeydown(event) {
+  if (event.key === "Escape" && dom.sidebar?.classList.contains("open")) {
+    setSidebarOpen(false);
+    dom.menuToggle?.focus();
+  }
+}
+
+/**
+ * Marks a single button as active within a button collection.
+ *
+ * @param {NodeListOf<HTMLButtonElement>} buttons
+ * @param {HTMLButtonElement} activeBtn
+ */
+export function setActiveButton(buttons, activeBtn) {
+  buttons.forEach((btn) => btn.classList.toggle("active", btn === activeBtn));
+}
+
+/**
+ * Applies the clicked terrain brush to the currently selected hex tile.
+ *
+ * @param {MouseEvent} event
+ */
+export function handleTerrainButtonClick(event) {
+  const btn = /** @type {HTMLButtonElement} */ (event.currentTarget);
+  setActiveButton(dom.terrainButtons, btn);
+  state.brushTerrain = btn.dataset.terrain;
+
+  const selectedHexTile = getSelectedHexTile();
+  if (!selectedHexTile) return;
+
+  selectedHexTile.terrain = state.brushTerrain;
+  if (selectedHexTile.terrain === "DESERT" || selectedHexTile.terrain === "SEA") {
+    selectedHexTile.numberToken = null;
+  }
+
+  updateSelection({ hexTile: selectedHexTile });
+  renderCanvas(dom.canvas, dom.ctx);
+}
+
+/**
+ * Applies the clicked number token brush to the currently selected hex tile.
+ *
+ * @param {MouseEvent} event
+ */
+export function handleTokenButtonClick(event) {
+  const btn = /** @type {HTMLButtonElement} */ (event.currentTarget);
+  setActiveButton(dom.tokenButtons, btn);
+  state.brushToken = btn.dataset.token;
+
+  const selectedHexTile = getSelectedHexTile();
+  if (!selectedHexTile) return;
+
+  selectedHexTile.numberToken = isClearTokenValue(state.brushToken)
+    ? null
+    : Number(state.brushToken);
+
+  updateSelection({ hexTile: selectedHexTile });
+  renderCanvas(dom.canvas, dom.ctx);
+}
+
+/**
+ * Updates, attaches, or removes a harbor for the currently selected harbor or coastal path.
+ *
+ * @param {MouseEvent} event
+ */
+export function handleHarborButtonClick(event) {
+  const btn = /** @type {HTMLButtonElement} */ (event.currentTarget);
+  setActiveButton(dom.harborButtons, btn);
+  state.brushHarbor = btn.dataset.harbor;
+
+  // Case 1: Editing an already-selected harbor
+  const harbor = getSelectedHarbor();
+  if (harbor) {
+    if (state.brushHarbor === "NONE" || state.brushHarbor === "REMOVE") {
+      removeHarbor(harbor.id);
+      state.selectedHarborId = null;
+      updateSelection({});
+    } else {
+      harbor.type = state.brushHarbor;
+      updateSelection({ harbor });
+    }
+    renderCanvas(dom.canvas, dom.ctx);
+    return;
+  }
+
+  // Case 2: Attaching, updating, or removing a harbor on a selected COASTAL path
+  const path = getSelectedPath();
+  if (path?.type !== "COASTAL" || !state.brushHarbor) {
+    return;
+  }
+
+  if (state.brushHarbor === "NONE" || state.brushHarbor === "REMOVE") {
+    if (path.harbor) {
+      removeHarbor(path.harbor.id);
+      state.selectedHarborId = null;
+      updateSelection({ path });
+      renderCanvas(dom.canvas, dom.ctx);
+    }
+    return;
+  }
+
+  if (path.harbor) {
+    path.harbor.type = state.brushHarbor;
+    state.selectedHarborId = path.harbor.id;
+  } else {
+    const harbors = getBoardHarbors();
+    const nextId =
+      harbors.reduce((max, h) => Math.max(max, Number(h.id) || 0), 0) + 1;
+    const newHarbor = {
+      id: nextId,
+      edgeId: path.id,
+      type: state.brushHarbor,
+      intersectionIds: [path.startIntersectionId, path.endIntersectionId],
+    };
+    harbors.push(newHarbor);
+    state.harborMap.set(newHarbor.id, newHarbor);
+    path.harbor = newHarbor;
+    state.selectedHarborId = newHarbor.id;
+  }
+
+  updateSelection({ harbor: path.harbor });
+  renderCanvas(dom.canvas, dom.ctx);
+}
+
+/**
+ * Hit-tests the canvas in foreground-to-background order
+ * (Harbor → Intersection → Path → HexTile) and toggles selection.
+ *
+ * @param {MouseEvent} event
+ */
+export function handleCanvasClick(event) {
+  if (!state.boardData || !dom.canvas) return;
+
+  const rect = dom.canvas.getBoundingClientRect();
+  const clickX = event.clientX - rect.left;
+  const clickY = event.clientY - rect.top;
+
+  // 1. Check harbor badges first (outermost interactive targets)
+  const hitHarbor = findClickedHarbor(clickX, clickY);
+  if (hitHarbor) {
+    const toggleOff = state.selectedHarborId === hitHarbor.id;
+    clearSelection();
+    state.selectedHarborId = toggleOff ? null : hitHarbor.id;
+    updateSelection({ harbor: toggleOff ? null : hitHarbor });
+    renderCanvas(dom.canvas, dom.ctx);
+    return;
+  }
+
+  // 2. Check deduplicated intersections (vertices) second
+  const hitIntersection = findClickedIntersection(clickX, clickY);
+  if (hitIntersection) {
+    const toggleOff = state.selectedIntersectionId === hitIntersection.id;
+    clearSelection();
+    state.selectedIntersectionId = toggleOff ? null : hitIntersection.id;
+    updateSelection({ intersection: toggleOff ? null : hitIntersection });
+    renderCanvas(dom.canvas, dom.ctx);
+    return;
+  }
+
+  // 3. Check deduplicated paths (edges) third
+  const hitPath = findClickedPath(clickX, clickY);
+  if (hitPath) {
+    const toggleOff = state.selectedPathId === hitPath.id;
+    clearSelection();
+    state.selectedPathId = toggleOff ? null : hitPath.id;
+    updateSelection({ path: toggleOff ? null : hitPath });
+    renderCanvas(dom.canvas, dom.ctx);
+    return;
+  }
+
+  // 4. Check HexTiles last
+  const hitHexTile = findClickedHexTile(clickX, clickY);
+  if (hitHexTile) {
+    const toggleOff = state.selectedHexTileId === hitHexTile.id;
+    clearSelection();
+    state.selectedHexTileId = toggleOff ? null : hitHexTile.id;
+    updateSelection({ hexTile: toggleOff ? null : hitHexTile });
+  } else {
+    clearSelection();
+    updateSelection({});
+  }
+
+  renderCanvas(dom.canvas, dom.ctx);
+}
