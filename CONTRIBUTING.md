@@ -111,14 +111,14 @@ catan-board-analyzer/
 │   │           │   ├── colors.css  # Single source of truth for UI & canvas colors
 │   │           │   └── style.css   # Layout & component styles consuming colors.css tokens
 │   │           └── js/
-│   │               ├── types.js    # Shared JSDoc @typedef & @callback definitions mirroring backend DTOs
-│   │               ├── theme.js    # colors.css custom-property reader & theme token builders
-│   │               ├── state.js    # Board state, ID lookup maps & selection getters/mutators
-│   │               ├── geometry.js # Pure math & foreground-first hit-testing helpers
-│   │               ├── canvas.js   # HTML5 <canvas> renderer (hexes, paths, intersections, harbors)
-│   │               ├── ui.js       # DOM bindings, sidebar drawer, palette controls & inspector text
-│   │               ├── api.js      # GET /api/board fetching & debounced request lifecycle
-│   │               └── app.js      # Native ES module entry point wiring listeners & ResizeObserver
+│   │               ├── types.js          # Shared JSDoc @typedef & @callback definitions mirroring backend DTOs
+│   │               ├── theme.js          # colors.css custom-property reader & theme token builders
+│   │               ├── board-state.js    # Board state, ID lookup maps & selection getters/mutators
+│   │               ├── geometry.js       # Pure math & foreground-first hit-testing helpers
+│   │               ├── board-renderer.js # HTML5 <canvas> renderer (hexes, paths, intersections, harbors)
+│   │               ├── ui.js             # DOM bindings, sidebar drawer, palette controls & inspector text
+│   │               ├── api.js            # GET /api/board fetching & debounced request lifecycle
+│   │               └── app.js            # Native ES module entry point wiring listeners & ResizeObserver
 │   └── test/
 │       └── java/com/caliyeti/catanboardanalyzer/
 │           └── CatanBoardAnalyzerApplicationTests.java  # JUnit 5 / Spring Boot tests

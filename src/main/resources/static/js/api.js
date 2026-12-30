@@ -8,14 +8,20 @@ import {
   getSelectedIntersection,
   getSelectedPath,
   getSelectedHarbor,
-} from "./state.js";
+} from "./board-state.js";
 import { calculateAutoRadius } from "./geometry.js";
-import { renderCanvas } from "./canvas.js";
+import { renderCanvas } from "./board-renderer.js";
 import { dom, updateSelection } from "./ui.js";
 
 // ============================================================================
 // API & DATA FETCHING
 // ============================================================================
+
+/** @type {number|null} */
+let debounceTimer = null;
+
+/** @type {AbortController|null} */
+let activeController = null;
 
 /**
  * Fetches a board layout from `GET /api/board` for the current container size,
@@ -41,8 +47,8 @@ export async function fetchAndRenderGrid() {
     scenario
   ).toFixed(2);
 
-  state.activeController?.abort();
-  state.activeController = new AbortController();
+  activeController?.abort();
+  activeController = new AbortController();
 
   const params = new URLSearchParams({
     orientation,
@@ -56,7 +62,7 @@ export async function fetchAndRenderGrid() {
   try {
     dom.statusText.textContent = "Fetching...";
     const response = await fetch(`/api/board?${params.toString()}`, {
-      signal: state.activeController.signal,
+      signal: activeController.signal,
     });
 
     if (!response.ok) {
@@ -105,6 +111,6 @@ export async function fetchAndRenderGrid() {
  * @param {number} [delayMs=0]
  */
 export function scheduleFetch(delayMs = 0) {
-  clearTimeout(state.debounceTimer);
-  state.debounceTimer = setTimeout(fetchAndRenderGrid, delayMs);
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(fetchAndRenderGrid, delayMs);
 }

@@ -12,7 +12,7 @@ import {
   getBoardHarbors,
   getHexVertices,
   getPathEndpoints,
-} from "./state.js";
+} from "./board-state.js";
 import { getHarborPolygon } from "./geometry.js";
 
 // ============================================================================

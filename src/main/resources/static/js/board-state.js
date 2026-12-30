@@ -1,13 +1,9 @@
 // ============================================================================
-// APPLICATION STATE & LOOKUP HELPERS
+// BOARD STATE & LOOKUP HELPERS
 // ============================================================================
 
-/** @type {AppState} */
+/** @type {BoardState} */
 export const state = {
-  // Network & Timing
-  debounceTimer: null,
-  activeController: null,
-
   // Board Data & Fast Lookups
   boardData: null,
   hexTileMap: new Map(),

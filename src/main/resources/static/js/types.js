@@ -194,9 +194,7 @@
  */
 
 /**
- * @typedef {Object} AppState
- * @property {number|null} debounceTimer
- * @property {AbortController|null} activeController
+ * @typedef {Object} BoardState
  * @property {BoardData|null} boardData
  * @property {Map<number, HexTile>} hexTileMap
  * @property {Map<number, Intersection>} intersectionMap

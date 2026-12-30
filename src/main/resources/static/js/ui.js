@@ -8,14 +8,14 @@ import {
   getSelectedHexTile,
   getSelectedPath,
   getSelectedHarbor,
-} from "./state.js";
+} from "./board-state.js";
 import {
   findClickedHarbor,
   findClickedIntersection,
   findClickedPath,
   findClickedHexTile,
 } from "./geometry.js";
-import { renderCanvas } from "./canvas.js";
+import { renderCanvas } from "./board-renderer.js";
 
 // ============================================================================
 // DOM ELEMENTS

@@ -6,7 +6,7 @@ import {
   getBoardPaths,
   getHexVertices,
   getPathEndpoints,
-} from "./state.js";
+} from "./board-state.js";
 
 // ============================================================================
 // GEOMETRY & HIT-TESTING
