@@ -45,7 +45,7 @@ class BoardServiceTest {
     assertEquals(first, second);
     assertEquals(orientation, first.orientation());
     assertEquals(scenarioKey, first.scenario());
-    assertEquals(seed, first.seed());
+    assertEquals(Long.toString(seed), first.seed());
     assertEquals(expectedHexes, first.hexTiles().size());
     assertEquals(expectedIntersections, first.intersections().size());
     assertEquals(expectedPaths, first.paths().size());
@@ -85,5 +85,21 @@ class BoardServiceTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> boardService.generateBoard("pointy", "unknown-scenario", 38.0, 600.0, 600.0, 1L));
+  }
+
+  @Test
+  void generateBoardSupportsNamedStringSeedsAndMatchesNumericLongOverload() {
+    Board numericLong = boardService.generateBoard("pointy", "catan-3-4", 38.0, 800.0, 600.0, 777L);
+    Board numericString =
+        boardService.generateBoard("pointy", "catan-3-4", 38.0, 800.0, 600.0, "777");
+    assertEquals(numericLong, numericString);
+    assertEquals("777", numericString.seed());
+
+    Board namedFirst =
+        boardService.generateBoard("pointy", "catan-3-4", 38.0, 800.0, 600.0, "  friday-night  ");
+    Board namedSecond =
+        boardService.generateBoard("pointy", "catan-3-4", 38.0, 800.0, 600.0, "friday-night");
+    assertEquals(namedFirst, namedSecond);
+    assertEquals("friday-night", namedFirst.seed());
   }
 }

@@ -271,29 +271,30 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
 
   @Test
   @SuppressWarnings("unchecked")
-  void parseSeedInputAndGenerateRandomSeedValidateJavaLongBounds() {
+  void parseSeedInputAndGenerateRandomSeedHandleTextNumericAndMaxLength() {
     openApp();
 
     Map<String, Object> result =
         (Map<String, Object>)
             page.evaluate(
                 "async () => {"
-                    + " const { parseSeedInput, generateRandomSeed } = await import('/js/ui.js');"
+                    + " const { MAX_SEED_LENGTH, parseSeedInput, generateRandomSeed } ="
+                    + "   await import('/js/ui.js');"
                     + " const fixedNow = String(Date.now());"
                     + " return {"
+                    + "   maxLen: MAX_SEED_LENGTH,"
                     + "   blank: parseSeedInput('   '),"
                     + "   positive: parseSeedInput('42'),"
-                    + "   paddedPlus: parseSeedInput('  +007 '),"
                     + "   negative: parseSeedInput('-99'),"
                     + "   maxLong: parseSeedInput('9223372036854775807'),"
-                    + "   minLong: parseSeedInput('-9223372036854775808'),"
-                    + "   overflowPos: parseSeedInput('9223372036854775808'),"
-                    + "   overflowNeg: parseSeedInput('-9223372036854775809'),"
-                    + "   letters: parseSeedInput('abc'),"
-                    + "   decimal: parseSeedInput('12.5'),"
+                    + "   namedText: parseSeedInput('  friday night #1  '),"
+                    + "   exactMax: parseSeedInput('a'.repeat(MAX_SEED_LENGTH)),"
+                    + "   tooLong: parseSeedInput('a'.repeat(MAX_SEED_LENGTH + 1)),"
                     + "   nextDistinct: generateRandomSeed(fixedNow) !== fixedNow"
                     + " };"
                     + "}");
+
+    assertEquals(128, ((Number) result.get("maxLen")).intValue());
 
     Map<String, Object> blank = (Map<String, Object>) result.get("blank");
     assertEquals(Boolean.TRUE, blank.get("valid"));
@@ -303,10 +304,6 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
     assertEquals(Boolean.TRUE, positive.get("valid"));
     assertEquals("42", positive.get("seed"));
 
-    Map<String, Object> paddedPlus = (Map<String, Object>) result.get("paddedPlus");
-    assertEquals(Boolean.TRUE, paddedPlus.get("valid"));
-    assertEquals("7", paddedPlus.get("seed"));
-
     Map<String, Object> negative = (Map<String, Object>) result.get("negative");
     assertEquals(Boolean.TRUE, negative.get("valid"));
     assertEquals("-99", negative.get("seed"));
@@ -315,15 +312,17 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
     assertEquals(Boolean.TRUE, maxLong.get("valid"));
     assertEquals("9223372036854775807", maxLong.get("seed"));
 
-    Map<String, Object> minLong = (Map<String, Object>) result.get("minLong");
-    assertEquals(Boolean.TRUE, minLong.get("valid"));
-    assertEquals("-9223372036854775808", minLong.get("seed"));
+    Map<String, Object> namedText = (Map<String, Object>) result.get("namedText");
+    assertEquals(Boolean.TRUE, namedText.get("valid"));
+    assertEquals("friday night #1", namedText.get("seed"));
 
-    for (String badKey : List.of("overflowPos", "overflowNeg", "letters", "decimal")) {
-      Map<String, Object> bad = (Map<String, Object>) result.get(badKey);
-      assertEquals(Boolean.FALSE, bad.get("valid"), "Expected invalid for " + badKey);
-      assertFalse(String.valueOf(bad.get("error")).isBlank(), "Expected error message for " + badKey);
-    }
+    Map<String, Object> exactMax = (Map<String, Object>) result.get("exactMax");
+    assertEquals(Boolean.TRUE, exactMax.get("valid"));
+    assertEquals("a".repeat(128), exactMax.get("seed"));
+
+    Map<String, Object> tooLong = (Map<String, Object>) result.get("tooLong");
+    assertEquals(Boolean.FALSE, tooLong.get("valid"));
+    assertFalse(String.valueOf(tooLong.get("error")).isBlank());
 
     assertEquals(Boolean.TRUE, result.get("nextDistinct"));
   }

@@ -40,14 +40,15 @@ public class BoardService {
 
     /**
      * Generates a complete immutable {@link Board} for the specified scenario, orientation,
-     * geometry, and deterministic random seed.
+     * geometry, and deterministic numeric random seed.
      *
      * @param orientation hex orientation ({@code "pointy"} or {@code "flat"})
      * @param scenarioKey scenario key (for example {@code "catan-3-4"} or {@code "catan-5-6"})
      * @param hexRadius outer radius of each hexagon in pixels
      * @param canvasWidth target canvas width in pixels
      * @param canvasHeight target canvas height in pixels
-     * @param seed deterministic seed controlling terrain, number-token, and harbor shuffling
+     * @param seed deterministic numeric seed controlling terrain, number-token, and harbor
+     *     shuffling
      * @return assembled {@link Board} DTO ready for JSON serialization
      * @throws IllegalArgumentException if {@code scenarioKey} is not a supported {@link Scenario}
      */
@@ -59,7 +60,41 @@ public class BoardService {
             double canvasHeight,
             long seed
     ) {
+        return generateBoard(
+                orientation,
+                scenarioKey,
+                hexRadius,
+                canvasWidth,
+                canvasHeight,
+                Long.toString(seed)
+        );
+    }
+
+    /**
+     * Generates a complete immutable {@link Board} for the specified scenario, orientation,
+     * geometry, and optional numeric or named string seed.
+     *
+     * @param orientation hex orientation ({@code "pointy"} or {@code "flat"})
+     * @param scenarioKey scenario key (for example {@code "catan-3-4"} or {@code "catan-5-6"})
+     * @param hexRadius outer radius of each hexagon in pixels
+     * @param canvasWidth target canvas width in pixels
+     * @param canvasHeight target canvas height in pixels
+     * @param seed optional seed string (numeric {@code Long} or arbitrary text; generates a random
+     *     seed when {@code null} or blank)
+     * @return assembled {@link Board} DTO ready for JSON serialization
+     * @throws IllegalArgumentException if {@code scenarioKey} is unsupported or {@code seed}
+     *     exceeds {@link SeedResolver#MAX_SEED_LENGTH} characters
+     */
+    public Board generateBoard(
+            String orientation,
+            String scenarioKey,
+            double hexRadius,
+            double canvasWidth,
+            double canvasHeight,
+            String seed
+    ) {
         Scenario scenario = Scenario.fromKey(scenarioKey);
+        SeedResolver.ResolvedSeed resolvedSeed = SeedResolver.resolve(seed);
 
         // 1. Static Topology (cached once per scenario — IDs & adjacencies never change)
         ScenarioTopology topology = scenarioRegistry.getTopology(scenario);
@@ -84,10 +119,10 @@ public class BoardService {
                 tileIntersectionIds
         );
 
-        // 3. Resource Pool Allocation (shuffled independently via seed)
+        // 3. Resource Pool Allocation (shuffled independently via resolved 64-bit seed)
         ScenarioPool pool = ScenarioPool.shuffle(
                 scenario.key(),
-                seed,
+                resolvedSeed.numericSeed(),
                 tileIds,
                 scenarioRegistry.getTerrainPool(scenario),
                 scenarioRegistry.getNumberTokenPool(scenario),
@@ -161,7 +196,7 @@ public class BoardService {
         return new Board(
                 orientation,
                 scenario.key(),
-                seed,
+                resolvedSeed.displaySeed(),
                 hexRadius,
                 canvasWidth,
                 canvasHeight,

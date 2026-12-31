@@ -68,15 +68,16 @@ export const dom = {
 // SEED VALIDATION & DISPLAY HELPERS
 // ============================================================================
 
-const MIN_JAVA_LONG = -9223372036854775808n;
-const MAX_JAVA_LONG = 9223372036854775807n;
+/** @type {number} */
+export const MAX_SEED_LENGTH = 128;
 
 /** @type {number|null} */
 let copyResetTimer = null;
 
 /**
- * Validates and normalizes a raw seed input string against Java signed 64-bit
- * `Long` bounds. Empty/blank input is valid and yields `{ valid: true, seed: null, error: null }`.
+ * Validates and normalizes a raw seed input string (numeric or arbitrary text)
+ * up to {@link MAX_SEED_LENGTH} characters. Empty/blank input is valid and
+ * yields `{ valid: true, seed: null, error: null }`.
  *
  * @param {string|null|undefined} rawValue
  * @returns {SeedParseResult}
@@ -87,32 +88,15 @@ export function parseSeedInput(rawValue) {
     return { valid: true, seed: null, error: null };
   }
 
-  if (!/^[+-]?\d+$/.test(trimmed)) {
+  if (trimmed.length > MAX_SEED_LENGTH) {
     return {
       valid: false,
       seed: null,
-      error: "Enter a whole number (or leave blank for random).",
+      error: `Seed must be ${MAX_SEED_LENGTH} characters or fewer.`,
     };
   }
 
-  try {
-    const parsed = BigInt(trimmed);
-    if (parsed < MIN_JAVA_LONG || parsed > MAX_JAVA_LONG) {
-      return {
-        valid: false,
-        seed: null,
-        error:
-          "Seed must be between -9223372036854775808 and 9223372036854775807.",
-      };
-    }
-    return { valid: true, seed: parsed.toString(), error: null };
-  } catch {
-    return {
-      valid: false,
-      seed: null,
-      error: "Enter a whole number (or leave blank for random).",
-    };
-  }
+  return { valid: true, seed: trimmed, error: null };
 }
 
 /**

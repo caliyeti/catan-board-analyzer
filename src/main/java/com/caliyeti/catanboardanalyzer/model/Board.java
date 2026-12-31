@@ -11,7 +11,8 @@ import java.util.List;
  * @param orientation hex orientation used to compute coordinates ({@code "pointy"} or
  *     {@code "flat"})
  * @param scenario canonical scenario key (for example {@code "catan-3-4"} or {@code "catan-5-6"})
- * @param seed random seed used to shuffle terrains, number tokens, and harbors
+ * @param seed canonical seed string used to shuffle terrains, number tokens, and harbors (either a
+ *     numeric {@code Long} string or an arbitrary named seed)
  * @param hexRadius hex radius in pixels used during layout computation
  * @param canvasWidth canvas width in pixels used to center the board
  * @param canvasHeight canvas height in pixels used to center the board
@@ -23,7 +24,7 @@ import java.util.List;
 public record Board(
         String orientation,
         String scenario,
-        long seed,
+        String seed,
         double hexRadius,
         double canvasWidth,
         double canvasHeight,

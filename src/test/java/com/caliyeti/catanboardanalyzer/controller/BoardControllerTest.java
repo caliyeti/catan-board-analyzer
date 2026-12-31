@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.caliyeti.catanboardanalyzer.model.SeedResolver;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,7 +58,7 @@ class BoardControllerTest {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.orientation").value("flat"))
             .andExpect(jsonPath("$.scenario").value("catan-5-6"))
-            .andExpect(jsonPath("$.seed").value(777))
+            .andExpect(jsonPath("$.seed").value("777"))
             .andExpect(jsonPath("$.hexTiles", hasSize(30)))
             .andExpect(jsonPath("$.intersections", hasSize(80)))
             .andExpect(jsonPath("$.paths", hasSize(109)))
@@ -111,22 +112,43 @@ class BoardControllerTest {
   }
 
   @Test
-  void getBoardSupportsNegativeAndBoundaryLongSeedsAndRejectsNonNumericSeed() throws Exception {
+  void getBoardSupportsNumericBoundaryAndNamedStringSeedsAndRejectsOverlongSeed() throws Exception {
     mockMvc
         .perform(get("/api/board").param("seed", "-42"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.seed").value(-42L));
+        .andExpect(jsonPath("$.seed").value("-42"));
 
     mockMvc
         .perform(get("/api/board").param("seed", String.valueOf(Long.MAX_VALUE)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.seed").value(Long.MAX_VALUE));
+        .andExpect(jsonPath("$.seed").value(String.valueOf(Long.MAX_VALUE)));
 
     mockMvc
         .perform(get("/api/board").param("seed", String.valueOf(Long.MIN_VALUE)))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.seed").value(Long.MIN_VALUE));
+        .andExpect(jsonPath("$.seed").value(String.valueOf(Long.MIN_VALUE)));
 
-    mockMvc.perform(get("/api/board").param("seed", "not-a-number")).andExpect(status().isBadRequest());
+    String firstNamed =
+        mockMvc
+            .perform(get("/api/board").param("seed", "Catan Night #1!"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.seed").value("Catan Night #1!"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    String secondNamed =
+        mockMvc
+            .perform(get("/api/board").param("seed", "  Catan Night #1!  "))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.seed").value("Catan Night #1!"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    assertEquals(firstNamed, secondNamed);
+
+    String overlongSeed = "x".repeat(SeedResolver.MAX_SEED_LENGTH + 1);
+    mockMvc.perform(get("/api/board").param("seed", overlongSeed)).andExpect(status().isBadRequest());
   }
 }

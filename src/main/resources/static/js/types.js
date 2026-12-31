@@ -132,7 +132,7 @@
  * @typedef {Object} BoardData
  * @property {BoardOrientation|string} orientation
  * @property {string} scenario
- * @property {number} seed
+ * @property {string} seed
  * @property {number} hexRadius
  * @property {number} [radius]
  * @property {number} canvasWidth
