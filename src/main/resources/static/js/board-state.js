@@ -177,8 +177,21 @@ export function applyBoardOverrides(targetBoardData, overrides) {
 }
 
 /**
+ * Returns true if the given terrain cannot hold a number token (`DESERT` or `SEA`).
+ *
+ * @param {string|null|undefined} terrain
+ * @returns {boolean}
+ */
+function isNonTokenTerrain(terrain) {
+  return terrain === "DESERT" || terrain === "SEA";
+}
+
+/**
  * Restores all hex tile terrains on `targetBoardData` from `baseline` without
- * modifying pixel coordinates, orientation, or canvas dimensions.
+ * modifying pixel coordinates, orientation, canvas dimensions, or harbors.
+ * Handles `DESERT`/`SEA` non-token transitions cleanly: restored `DESERT`/`SEA`
+ * tiles clear `numberToken` to `null`, while tiles previously changed to
+ * `DESERT`/`SEA` recover their baseline token when restored to a resource tile.
  *
  * @param {BoardData} targetBoardData
  * @param {BoardSnapshot|null|undefined} baseline
@@ -186,8 +199,17 @@ export function applyBoardOverrides(targetBoardData, overrides) {
 export function restoreTerrainsFromSnapshot(targetBoardData, baseline) {
   if (!targetBoardData || !baseline) return;
   for (const tile of targetBoardData.hexTiles || []) {
-    if (baseline.terrains.has(tile.id)) {
-      tile.terrain = baseline.terrains.get(tile.id);
+    if (!baseline.terrains.has(tile.id)) continue;
+    const prevTerrain = tile.terrain;
+    const restoredTerrain = baseline.terrains.get(tile.id);
+    tile.terrain = restoredTerrain;
+
+    if (isNonTokenTerrain(restoredTerrain)) {
+      tile.numberToken = null;
+    } else if (isNonTokenTerrain(prevTerrain) && tile.numberToken == null) {
+      tile.numberToken = baseline.tokens.has(tile.id)
+        ? baseline.tokens.get(tile.id)
+        : null;
     }
   }
 }

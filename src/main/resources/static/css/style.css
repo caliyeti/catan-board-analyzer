@@ -580,26 +580,39 @@ canvas {
   margin-top: 8px;
 }
 
-.modify-actions[hidden] {
+.modify-actions[hidden],
+.restore-action-btn[hidden] {
   display: none;
 }
 
-.reset-board-btn {
+.reset-board-btn,
+.restore-action-btn {
   width: 100%;
   justify-content: center;
   padding: 6px 10px;
   font-size: 12px;
+}
+
+.reset-board-btn {
   background-color: var(--ui-bg-badge-modified);
   color: var(--ui-text-badge-modified);
   border-color: var(--ui-border-badge-modified);
 }
 
-.reset-board-btn:hover:not(:disabled) {
+.restore-action-btn {
+  background-color: var(--ui-bg-control);
+  color: var(--ui-text-control);
+  border-color: var(--ui-border-control);
+}
+
+.reset-board-btn:hover:not(:disabled),
+.restore-action-btn:hover:not(:disabled) {
   background-color: var(--ui-bg-control-hover);
   border-color: var(--ui-border-active);
 }
 
-.reset-board-btn:focus-visible {
+.reset-board-btn:focus-visible,
+.restore-action-btn:focus-visible {
   outline: 2px solid var(--ui-border-accent);
   outline-offset: 1px;
 }

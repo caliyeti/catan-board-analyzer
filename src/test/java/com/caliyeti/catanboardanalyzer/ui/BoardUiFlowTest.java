@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
@@ -1008,6 +1009,150 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         textOf("#selected-tile-info")
             .startsWith("Path #" + targets.get("vacantEdgeId") + " COASTAL"),
         "Removing a newly-added selected harbor via reset should select its coastal edge");
+  }
+
+  @Test
+  void restoreTerrainRevertsOnlyTerrainEditsHandlesDesertAndClearsModifiedWhenTerrainOnly() {
+    openApp();
+
+    Locator resetBtn = page.locator("#reset-board-btn");
+    Locator restoreTerrainBtn = page.locator("#restore-terrain-btn");
+    Locator modifiedBadge = page.locator("#modified-badge");
+    Locator tokenSection = page.locator("#modify-token-section");
+    Locator statusText = page.locator("#status-text");
+
+    // 1. Fresh unmodified board hides and disables Restore Terrain
+    assertFalse(restoreTerrainBtn.isVisible());
+    assertTrue(restoreTerrainBtn.isDisabled());
+
+    Map<String, Object> targets =
+        evalMap(
+            "async () => {"
+                + " const { getBoardHexTiles, getBoardHarbors } = await import('/js/board-state.js');"
+                + " const rect = document.getElementById('board').getBoundingClientRect();"
+                + " const resourceTiles = getBoardHexTiles().filter("
+                + "   (t) => t.terrain !== 'DESERT' && t.terrain !== 'SEA' && t.numberToken != null"
+                + " );"
+                + " const desertTile = getBoardHexTiles().find((t) => t.terrain === 'DESERT');"
+                + " const harbor = getBoardHarbors()[0];"
+                + " return {"
+                + "   t1Id: resourceTiles[0].id,"
+                + "   t1Terrain: resourceTiles[0].terrain,"
+                + "   t1Token: resourceTiles[0].numberToken,"
+                + "   t1X: rect.left + resourceTiles[0].centerX,"
+                + "   t1Y: rect.top + resourceTiles[0].centerY,"
+                + "   t2Id: resourceTiles[1].id,"
+                + "   t2Terrain: resourceTiles[1].terrain,"
+                + "   t2Token: resourceTiles[1].numberToken,"
+                + "   t2X: rect.left + resourceTiles[1].centerX,"
+                + "   t2Y: rect.top + resourceTiles[1].centerY,"
+                + "   desertId: desertTile.id,"
+                + "   desertX: rect.left + desertTile.centerX,"
+                + "   desertY: rect.top + desertTile.centerY,"
+                + "   harborEdgeId: harbor.edgeId,"
+                + "   harborType: harbor.type,"
+                + "   harborX: rect.left + harbor._screenX,"
+                + "   harborY: rect.top + harbor._screenY"
+                + " };"
+                + "}");
+
+    // 2. Editing only a token keeps Restore Terrain hidden/disabled while Reset to Original shows
+    page.mouse()
+        .click(
+            requireNumber(targets, "t1X").doubleValue(),
+            requireNumber(targets, "t1Y").doubleValue());
+    String editedToken =
+        Integer.valueOf(8).equals(requireNumber(targets, "t1Token").intValue()) ? "6" : "8";
+    page.locator(".token-btn[data-token='" + editedToken + "']").click();
+    assertTrue(resetBtn.isVisible());
+    assertFalse(restoreTerrainBtn.isVisible());
+    assertTrue(restoreTerrainBtn.isDisabled());
+    resetBtn.click();
+    assertFalse(modifiedBadge.isVisible());
+
+    // 3. Changing resource tile to DESERT (terrain-only edit) -> Restore Terrain reverts both
+    //    terrain and baseline token, re-shows Modify Token, and clears Modified automatically
+    page.locator(".terrain-btn[data-terrain='DESERT']").click();
+    assertFalse(tokenSection.isVisible());
+    assertTrue(modifiedBadge.isVisible());
+    assertTrue(restoreTerrainBtn.isVisible());
+    assertFalse(restoreTerrainBtn.isDisabled());
+
+    restoreTerrainBtn.click();
+    assertFalse(restoreTerrainBtn.isVisible());
+    assertTrue(restoreTerrainBtn.isDisabled());
+    assertFalse(modifiedBadge.isVisible());
+    assertFalse(textOf(statusText).contains("Modified"));
+    assertTrue(tokenSection.isVisible());
+    assertTrue(
+        textOf("#selected-tile-info")
+            .contains(
+                "HexTile #"
+                    + targets.get("t1Id")
+                    + " "
+                    + targets.get("t1Terrain")
+                    + " (Token "
+                    + targets.get("t1Token")
+                    + ")"));
+
+    // 4. Mix terrain edits (including DESERT -> FOREST + token), token edit, and harbor edit,
+    //    then click Restore Terrain while Harbor is selected -> reverts only terrains
+    String editedTerrain1 =
+        "MOUNTAINS".equals(targets.get("t1Terrain")) ? "FOREST" : "MOUNTAINS";
+    page.locator(".terrain-btn[data-terrain='" + editedTerrain1 + "']").click();
+    page.locator(".token-btn[data-token='" + editedToken + "']").click();
+
+    page.mouse()
+        .click(
+            requireNumber(targets, "desertX").doubleValue(),
+            requireNumber(targets, "desertY").doubleValue());
+    page.locator(".terrain-btn[data-terrain='FOREST']").click();
+    page.locator(".token-btn[data-token='9']").click();
+
+    page.mouse()
+        .click(
+            requireNumber(targets, "harborX").doubleValue(),
+            requireNumber(targets, "harborY").doubleValue());
+    String editedHarborType = "ORE".equals(targets.get("harborType")) ? "WOOD" : "ORE";
+    page.locator(".harbor-btn[data-harbor='" + editedHarborType + "']").click();
+
+    assertTrue(restoreTerrainBtn.isVisible());
+    assertFalse(restoreTerrainBtn.isDisabled());
+
+    restoreTerrainBtn.click();
+
+    Map<String, Object> afterRestore =
+        evalMap(
+            "async ([t1Id, desertId, harborEdgeId]) => {"
+                + " const { state } = await import('/js/board-state.js');"
+                + " const t1 = state.hexTileMap.get(t1Id);"
+                + " const desert = state.hexTileMap.get(desertId);"
+                + " const path = state.pathMap.get(harborEdgeId);"
+                + " return {"
+                + "   t1Terrain: t1?.terrain,"
+                + "   t1Token: t1?.numberToken,"
+                + "   desertTerrain: desert?.terrain,"
+                + "   desertToken: desert?.numberToken,"
+                + "   harborType: path?.harbor?.type,"
+                + "   isModified: state.isModified"
+                + " };"
+                + "}",
+            List.of(
+                Objects.requireNonNull(targets.get("t1Id")),
+                Objects.requireNonNull(targets.get("desertId")),
+                Objects.requireNonNull(targets.get("harborEdgeId"))));
+
+    assertEquals(targets.get("t1Terrain"), afterRestore.get("t1Terrain"));
+    assertEquals(Integer.parseInt(editedToken), requireNumber(afterRestore, "t1Token").intValue());
+    assertEquals("DESERT", afterRestore.get("desertTerrain"));
+    assertNull(afterRestore.get("desertToken"));
+    assertEquals(editedHarborType, afterRestore.get("harborType"));
+    assertEquals(Boolean.TRUE, afterRestore.get("isModified"));
+    assertFalse(restoreTerrainBtn.isVisible());
+    assertTrue(restoreTerrainBtn.isDisabled());
+    assertTrue(modifiedBadge.isVisible());
+    assertTrue(resetBtn.isVisible());
+    assertTrue(textOf(statusText).contains("| Modified"));
   }
 
   private String getBoardHarborSignature() {

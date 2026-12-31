@@ -257,6 +257,7 @@
  * @property {HTMLElement|null} modifiedBadge
  * @property {HTMLElement|null} modifyActions
  * @property {HTMLButtonElement|null} resetBoardBtn
+ * @property {HTMLButtonElement|null} restoreTerrainBtn
  * @property {HTMLElement|null} modifyBoardHint
  * @property {HTMLDetailsElement|null} modifyTerrainSection
  * @property {HTMLDetailsElement|null} modifyTokenSection
