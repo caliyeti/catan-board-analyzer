@@ -43,7 +43,13 @@ class BoardControllerTest {
         .andExpect(jsonPath("$.hexTiles", hasSize(19)))
         .andExpect(jsonPath("$.intersections", hasSize(54)))
         .andExpect(jsonPath("$.paths", hasSize(72)))
-        .andExpect(jsonPath("$.harbors", hasSize(9)));
+        .andExpect(jsonPath("$.harbors", hasSize(9)))
+        .andExpect(jsonPath("$.expectedPools.terrains.FOREST").value(4))
+        .andExpect(jsonPath("$.expectedPools.terrains.DESERT").value(1))
+        .andExpect(jsonPath("$.expectedPools.numberTokens.6").value(2))
+        .andExpect(jsonPath("$.expectedPools.numberTokens.12").value(1))
+        .andExpect(jsonPath("$.expectedPools.harbors.GENERIC").value(4))
+        .andExpect(jsonPath("$.expectedPools.harbors.WOOD").value(1));
   }
 
   @Test
@@ -63,6 +69,12 @@ class BoardControllerTest {
             .andExpect(jsonPath("$.intersections", hasSize(80)))
             .andExpect(jsonPath("$.paths", hasSize(109)))
             .andExpect(jsonPath("$.harbors", hasSize(11)))
+            .andExpect(jsonPath("$.expectedPools.terrains.FOREST").value(6))
+            .andExpect(jsonPath("$.expectedPools.terrains.DESERT").value(2))
+            .andExpect(jsonPath("$.expectedPools.numberTokens.6").value(3))
+            .andExpect(jsonPath("$.expectedPools.numberTokens.12").value(2))
+            .andExpect(jsonPath("$.expectedPools.harbors.GENERIC").value(5))
+            .andExpect(jsonPath("$.expectedPools.harbors.SHEEP").value(2))
             .andReturn()
             .getResponse()
             .getContentAsString();

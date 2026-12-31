@@ -144,27 +144,33 @@
           <div class="terrain-grid">
             <button class="terrain-btn" data-terrain="FOREST">
               <span class="terrain-swatch"></span>
-              FOREST (Wood)
+              <span class="palette-label">FOREST (Wood)</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
             <button class="terrain-btn" data-terrain="PASTURE">
               <span class="terrain-swatch"></span>
-              PASTURE (Sheep)
+              <span class="palette-label">PASTURE (Sheep)</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
             <button class="terrain-btn" data-terrain="FIELDS">
               <span class="terrain-swatch"></span>
-              FIELDS (Wheat)
+              <span class="palette-label">FIELDS (Wheat)</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
             <button class="terrain-btn" data-terrain="HILLS">
               <span class="terrain-swatch"></span>
-              HILLS (Brick)
+              <span class="palette-label">HILLS (Brick)</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
             <button class="terrain-btn" data-terrain="MOUNTAINS">
               <span class="terrain-swatch"></span>
-              MOUNTAINS (Ore)
+              <span class="palette-label">MOUNTAINS (Ore)</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
             <button class="terrain-btn" data-terrain="DESERT">
               <span class="terrain-swatch"></span>
-              DESERT
+              <span class="palette-label">DESERT</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
           </div>
         </details>
@@ -175,16 +181,16 @@
           <summary class="modify-subsection-summary">Modify Token</summary>
           <div class="token-grid">
             <button class="token-btn wide" data-token="clear">Remove</button>
-            <button class="token-btn" data-token="2">2</button>
-            <button class="token-btn" data-token="3">3</button>
-            <button class="token-btn" data-token="4">4</button>
-            <button class="token-btn" data-token="5">5</button>
-            <button class="token-btn high-prob" data-token="6">6</button>
-            <button class="token-btn high-prob" data-token="8">8</button>
-            <button class="token-btn" data-token="9">9</button>
-            <button class="token-btn" data-token="10">10</button>
-            <button class="token-btn" data-token="11">11</button>
-            <button class="token-btn" data-token="12">12</button>
+            <button class="token-btn" data-token="2"><span class="token-value">2</span><span class="palette-count" aria-hidden="true"></span></button>
+            <button class="token-btn" data-token="3"><span class="token-value">3</span><span class="palette-count" aria-hidden="true"></span></button>
+            <button class="token-btn" data-token="4"><span class="token-value">4</span><span class="palette-count" aria-hidden="true"></span></button>
+            <button class="token-btn" data-token="5"><span class="token-value">5</span><span class="palette-count" aria-hidden="true"></span></button>
+            <button class="token-btn high-prob" data-token="6"><span class="token-value">6</span><span class="palette-count" aria-hidden="true"></span></button>
+            <button class="token-btn high-prob" data-token="8"><span class="token-value">8</span><span class="palette-count" aria-hidden="true"></span></button>
+            <button class="token-btn" data-token="9"><span class="token-value">9</span><span class="palette-count" aria-hidden="true"></span></button>
+            <button class="token-btn" data-token="10"><span class="token-value">10</span><span class="palette-count" aria-hidden="true"></span></button>
+            <button class="token-btn" data-token="11"><span class="token-value">11</span><span class="palette-count" aria-hidden="true"></span></button>
+            <button class="token-btn" data-token="12"><span class="token-value">12</span><span class="palette-count" aria-hidden="true"></span></button>
           </div>
         </details>
 
@@ -193,34 +199,48 @@
           <div class="harbor-grid">
             <button class="harbor-btn" data-harbor="GENERIC">
               <span class="harbor-swatch"></span>
-              ? (GENERIC) 3:1
+              <span class="palette-label">? (GENERIC) 3:1</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
             <button class="harbor-btn" data-harbor="WOOD">
               <span class="harbor-swatch"></span>
-              WOOD (Forest) 2:1
+              <span class="palette-label">WOOD (Forest) 2:1</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
             <button class="harbor-btn" data-harbor="SHEEP">
               <span class="harbor-swatch"></span>
-              SHEEP (Pasture) 2:1
+              <span class="palette-label">SHEEP (Pasture) 2:1</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
             <button class="harbor-btn" data-harbor="WHEAT">
               <span class="harbor-swatch"></span>
-              WHEAT (Fields) 2:1
+              <span class="palette-label">WHEAT (Fields) 2:1</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
             <button class="harbor-btn" data-harbor="BRICK">
               <span class="harbor-swatch"></span>
-              BRICK (Hills) 2:1
+              <span class="palette-label">BRICK (Hills) 2:1</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
             <button class="harbor-btn" data-harbor="ORE">
               <span class="harbor-swatch"></span>
-              ORE (Mountains) 2:1
+              <span class="palette-label">ORE (Mountains) 2:1</span>
+              <span class="palette-count" aria-hidden="true"></span>
             </button>
             <button class="harbor-btn" data-harbor="NONE">
               <span class="harbor-swatch"></span>
-              Remove
+              <span class="palette-label">Remove</span>
             </button>
           </div>
         </details>
+
+        <div id="pool-status" class="pool-status pool-status--mismatch" aria-live="polite" hidden>
+          <div class="pool-status-header">
+            <span id="pool-status-label" class="pool-status-label">Pool Mismatches</span>
+            <span id="pool-mismatch-count" class="pool-mismatch-count" hidden>0</span>
+          </div>
+          <div id="pool-mismatch-list" class="pool-mismatch-list" hidden></div>
+        </div>
       </div>
     </details>
   </aside>

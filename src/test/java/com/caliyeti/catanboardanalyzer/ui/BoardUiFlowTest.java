@@ -1478,6 +1478,116 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertNotEquals(initialHarborSignature, getBoardHarborSignature());
   }
 
+  @Test
+  void poolMismatchIndicatorsTrackLiveEditsAndClearOnRestoreAcrossScenarios() {
+    openApp();
+
+    Locator poolStatus = page.locator("#pool-status");
+    Locator poolLabel = page.locator("#pool-status-label");
+    Locator mismatchCount = page.locator("#pool-mismatch-count");
+    Locator mismatchList = page.locator("#pool-mismatch-list");
+
+    // 1. Fresh catan-3-4 board hides #pool-status when balanced and shows exact box counts on palettes
+    assertFalse(poolStatus.isVisible());
+    assertFalse(mismatchCount.isVisible());
+    assertFalse(mismatchList.isVisible());
+    assertEquals(
+        "4/4", textOf(page.locator(".terrain-btn[data-terrain='FOREST'] .palette-count")).trim());
+    assertEquals(
+        "1/1", textOf(page.locator(".terrain-btn[data-terrain='DESERT'] .palette-count")).trim());
+    assertEquals(
+        "2/2", textOf(page.locator(".token-btn[data-token='6'] .palette-count")).trim());
+    assertEquals(
+        "4/4", textOf(page.locator(".harbor-btn[data-harbor='GENERIC'] .palette-count")).trim());
+
+    Map<String, Object> targets =
+        evalMap(
+            "async () => {"
+                + " const { getBoardHexTiles, getBoardHarbors } = await import('/js/board-state.js');"
+                + " const { findClickedHarbor } = await import('/js/geometry.js');"
+                + " const rect = document.getElementById('board').getBoundingClientRect();"
+                + " const forestTile = getBoardHexTiles().find("
+                + "   (t) => t.terrain === 'FOREST' && t.numberToken != null"
+                + " );"
+                + " const harbor = getBoardHarbors().find("
+                + "   (h) => findClickedHarbor(h._screenX, h._screenY)?.id === h.id"
+                + " ) || getBoardHarbors().at(-1);"
+                + " return {"
+                + "   tileX: rect.left + forestTile.centerX,"
+                + "   tileY: rect.top + forestTile.centerY,"
+                + "   origToken: forestTile.numberToken,"
+                + "   harborX: rect.left + harbor._screenX,"
+                + "   harborY: rect.top + harbor._screenY,"
+                + "   origHarborType: harbor.type"
+                + " };"
+                + "}");
+
+    // 2. Manual terrain, token, and harbor edits immediately flag excess (+1) and missing (-1)
+    page.mouse()
+        .click(
+            requireNumber(targets, "tileX").doubleValue(),
+            requireNumber(targets, "tileY").doubleValue());
+    page.locator(".terrain-btn[data-terrain='HILLS']").click();
+    String editedToken =
+        Integer.valueOf(8).equals(requireNumber(targets, "origToken").intValue()) ? "6" : "8";
+    page.locator(".token-btn[data-token='" + editedToken + "']").click();
+
+    page.mouse()
+        .click(
+            requireNumber(targets, "harborX").doubleValue(),
+            requireNumber(targets, "harborY").doubleValue());
+    String editedHarborType = "ORE".equals(targets.get("origHarborType")) ? "WOOD" : "ORE";
+    page.locator(".harbor-btn[data-harbor='" + editedHarborType + "']").click();
+
+    assertTrue(poolStatus.isVisible());
+    assertEquals("Pool Mismatches", textOf(poolLabel).trim());
+    assertTrue(mismatchCount.isVisible());
+    assertEquals("6", textOf(mismatchCount).trim());
+    assertTrue(mismatchList.isVisible());
+    String mismatchText = textOf(mismatchList);
+    assertTrue(mismatchText.contains("FOREST -1 (3/4)"));
+    assertTrue(mismatchText.contains("HILLS +1 (4/3)"));
+    assertTrue(mismatchText.contains(editedToken + " +1 (3/2)"));
+    assertTrue(mismatchText.contains(editedHarborType + " +1 (2/1)"));
+    assertEquals(
+        "3/4", textOf(page.locator(".terrain-btn[data-terrain='FOREST'] .palette-count")).trim());
+    assertEquals(
+        "4/3", textOf(page.locator(".terrain-btn[data-terrain='HILLS'] .palette-count")).trim());
+
+    // 3. Restoring hides #pool-status and restores balanced palette counts immediately
+    page.locator("#reset-board-btn").click();
+    assertFalse(poolStatus.isVisible());
+    assertFalse(mismatchCount.isVisible());
+    assertFalse(mismatchList.isVisible());
+    assertEquals(
+        "4/4", textOf(page.locator(".terrain-btn[data-terrain='FOREST'] .palette-count")).trim());
+    assertEquals(
+        "3/3", textOf(page.locator(".terrain-btn[data-terrain='HILLS'] .palette-count")).trim());
+
+    // 4. Generating a catan-5-6 board updates expected box pools cleanly and keeps #pool-status hidden
+    page.selectOption("#scenario-select", "catan-5-6");
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("scenario=catan-5-6")
+                && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "() => document.querySelector('.terrain-btn[data-terrain=\"FOREST\"] .palette-count')"
+            + "?.textContent?.trim() === '6/6'");
+
+    assertFalse(poolStatus.isVisible());
+    assertFalse(mismatchCount.isVisible());
+    assertEquals(
+        "2/2", textOf(page.locator(".terrain-btn[data-terrain='DESERT'] .palette-count")).trim());
+    assertEquals(
+        "3/3", textOf(page.locator(".token-btn[data-token='6'] .palette-count")).trim());
+    assertEquals(
+        "5/5", textOf(page.locator(".harbor-btn[data-harbor='GENERIC'] .palette-count")).trim());
+    assertEquals(
+        "2/2", textOf(page.locator(".harbor-btn[data-harbor='SHEEP'] .palette-count")).trim());
+  }
+
   private String getBoardHarborSignature() {
     return Objects.requireNonNull(
         (String)

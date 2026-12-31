@@ -78,6 +78,27 @@ class BoardServiceTest {
     // Number of paths carrying a harbor equals total harbor count
     long pathsWithHarbors = first.paths().stream().filter(p -> p.harbor() != null).count();
     assertEquals(expectedHarbors, pathsWithHarbors);
+
+    // Expected scenario pools match the freshly generated board's actual counts with zero drift
+    assertNotNull(first.expectedPools());
+    Map<String, Integer> actualTerrains =
+        first.hexTiles().stream()
+            .collect(
+                Collectors.groupingBy(
+                    t -> t.terrain().name(), Collectors.summingInt(t -> 1)));
+    Map<Integer, Integer> actualTokens =
+        first.hexTiles().stream()
+            .filter(t -> t.numberToken() != null)
+            .collect(Collectors.groupingBy(HexTile::numberToken, Collectors.summingInt(t -> 1)));
+    Map<String, Integer> actualHarbors =
+        first.harbors().stream()
+            .collect(
+                Collectors.groupingBy(
+                    h -> h.type().name(), Collectors.summingInt(h -> 1)));
+
+    assertEquals(first.expectedPools().terrains(), actualTerrains);
+    assertEquals(first.expectedPools().numberTokens(), actualTokens);
+    assertEquals(first.expectedPools().harbors(), actualHarbors);
   }
 
   @Test

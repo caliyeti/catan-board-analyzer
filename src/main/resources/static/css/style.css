@@ -370,16 +370,54 @@ canvas {
 .terrain-btn, .harbor-btn {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 10px;
+  gap: 8px;
+  padding: 6px 8px;
   border: 2px solid transparent;
   border-radius: 6px;
   background: var(--ui-bg-control);
   color: var(--ui-text-control);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
   text-align: left;
+}
+
+.palette-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.palette-count {
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  color: var(--ui-text-hint);
+}
+
+.palette-count:empty {
+  display: none;
+}
+
+.palette-count.count-ok {
+  color: var(--ui-text-pool-ok);
+  background-color: var(--ui-bg-pool-ok);
+  border-color: var(--ui-border-pool-ok);
+}
+
+.palette-count.count-excess {
+  color: var(--ui-text-pool-excess);
+  background-color: var(--ui-bg-pool-excess);
+  border-color: var(--ui-border-pool-excess);
+}
+
+.palette-count.count-missing {
+  color: var(--ui-text-pool-missing);
+  background-color: var(--ui-bg-pool-missing);
+  border-color: var(--ui-border-pool-missing);
 }
 
 /* Terrain button swatches (pointy-top regular hexagon) */
@@ -465,11 +503,15 @@ canvas {
 .token-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 6px;
+  gap: 4px;
 }
 
 .token-btn {
-  padding: 8px 4px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 5px 2px;
   border: 2px solid transparent;
   border-radius: 6px;
   background: var(--ui-bg-control);
@@ -478,6 +520,17 @@ canvas {
   font-size: 13px;
   cursor: pointer;
   text-align: center;
+  min-width: 0;
+}
+
+.token-btn .token-value {
+  line-height: 1.1;
+}
+
+.token-btn .palette-count {
+  font-size: 9px;
+  padding: 0 3px;
+  line-height: 1.25;
 }
 
 .token-btn.high-prob {
@@ -486,6 +539,7 @@ canvas {
 
 .token-btn.wide {
   grid-column: span 2;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -615,6 +669,99 @@ canvas {
 .restore-action-btn:focus-visible {
   outline: 2px solid var(--ui-border-accent);
   outline-offset: 1px;
+}
+
+.pool-status {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border-pool-missing);
+  background-color: var(--ui-bg-sidebar);
+  font-size: 12px;
+}
+
+.pool-status[hidden],
+.pool-mismatch-count[hidden],
+.pool-mismatch-list[hidden] {
+  display: none;
+}
+
+.pool-status-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.pool-status-label {
+  font-weight: 700;
+  color: var(--ui-text-pool-missing);
+}
+
+.pool-mismatch-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ui-text-pool-excess);
+  background-color: var(--ui-bg-pool-excess);
+  border: 1px solid var(--ui-border-pool-excess);
+}
+
+.pool-mismatch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ui-border-subtle);
+}
+
+.pool-mismatch-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pool-mismatch-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ui-text-hint);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.pool-mismatch-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pool-mismatch-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  border: 1px solid transparent;
+}
+
+.pool-mismatch-chip--excess {
+  color: var(--ui-text-pool-excess);
+  background-color: var(--ui-bg-pool-excess);
+  border-color: var(--ui-border-pool-excess);
+}
+
+.pool-mismatch-chip--missing {
+  color: var(--ui-text-pool-missing);
+  background-color: var(--ui-bg-pool-missing);
+  border-color: var(--ui-border-pool-missing);
 }
 
 .modify-board-hint {

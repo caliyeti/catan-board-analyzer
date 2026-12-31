@@ -2,6 +2,7 @@ import {
   state,
   clearSelection,
   computeBoardDiff,
+  computePoolDiff,
   restoreTerrainsFromSnapshot,
   restoreTokensFromSnapshot,
   restoreHarborsFromSnapshot,
@@ -85,6 +86,10 @@ export const dom = {
   restoreHarborsBtn: /** @type {HTMLButtonElement|null} */ (
     document.getElementById("restore-harbors-btn")
   ),
+  poolStatus: document.getElementById("pool-status"),
+  poolStatusLabel: document.getElementById("pool-status-label"),
+  poolMismatchCount: document.getElementById("pool-mismatch-count"),
+  poolMismatchList: document.getElementById("pool-mismatch-list"),
   modifyBoardHint: document.getElementById("modify-board-hint"),
   modifyTerrainSection: /** @type {HTMLDetailsElement|null} */ (
     document.getElementById("modify-terrain-section")
@@ -232,8 +237,174 @@ export function updateModifiedIndicator() {
     dom.restoreHarborsBtn.hidden = !diff.hasHarborChanges;
     dom.restoreHarborsBtn.disabled = !diff.hasHarborChanges;
   }
+  updatePoolMismatchUI();
   updateStatusText();
   return diff;
+}
+
+/**
+ * Updates a single palette button's `.palette-count` badge and tooltip from its
+ * {@link PoolItemDiff}.
+ *
+ * @param {HTMLButtonElement} btn
+ * @param {string} label
+ * @param {PoolItemDiff|undefined} diffItem
+ */
+function applyPaletteCountBadge(btn, label, diffItem) {
+  const badge = btn.querySelector(".palette-count");
+  if (!badge) return;
+
+  if (!diffItem) {
+    badge.textContent = "";
+    badge.classList.remove("count-ok", "count-excess", "count-missing");
+    btn.removeAttribute("title");
+    return;
+  }
+
+  badge.textContent = `${diffItem.actual}/${diffItem.expected}`;
+  badge.classList.toggle("count-ok", diffItem.delta === 0);
+  badge.classList.toggle("count-excess", diffItem.delta > 0);
+  badge.classList.toggle("count-missing", diffItem.delta < 0);
+
+  const deltaText =
+    diffItem.delta === 0
+      ? "balanced"
+      : diffItem.delta > 0
+        ? `+${diffItem.delta} excess`
+        : `${diffItem.delta} missing`;
+  btn.title = `${label}: ${diffItem.actual}/${diffItem.expected} (${deltaText})`;
+}
+
+/**
+ * Formats a compact mismatch chip label such as `HILLS +1 (4/3)` or `6 -1 (1/2)`.
+ *
+ * @param {PoolItemDiff} item
+ * @returns {string}
+ */
+function formatPoolMismatchChip(item) {
+  const signedDelta = item.delta > 0 ? `+${item.delta}` : `${item.delta}`;
+  return `${item.key} ${signedDelta} (${item.actual}/${item.expected})`;
+}
+
+/**
+ * Appends a labeled mismatch category group into `#pool-mismatch-list`.
+ *
+ * @param {HTMLElement} container
+ * @param {string} title
+ * @param {PoolItemDiff[]} items
+ */
+function appendPoolMismatchGroup(container, title, items) {
+  if (!items.length) return;
+
+  const group = document.createElement("div");
+  group.className = "pool-mismatch-group";
+
+  const heading = document.createElement("span");
+  heading.className = "pool-mismatch-group-title";
+  heading.textContent = title;
+  group.appendChild(heading);
+
+  const chips = document.createElement("div");
+  chips.className = "pool-mismatch-chips";
+
+  for (const item of items) {
+    const chip = document.createElement("span");
+    chip.className =
+      item.delta > 0
+        ? "pool-mismatch-chip pool-mismatch-chip--excess"
+        : "pool-mismatch-chip pool-mismatch-chip--missing";
+    chip.textContent = formatPoolMismatchChip(item);
+    chips.appendChild(chip);
+  }
+
+  group.appendChild(chips);
+  container.appendChild(group);
+}
+
+/**
+ * Recomputes live terrain, number-token, and harbor pool counts against the
+ * scenario's official box pools and updates palette button counts plus the
+ * `#pool-status` mismatch summary.
+ *
+ * @returns {PoolDiffSummary}
+ */
+export function updatePoolMismatchUI() {
+  const poolDiff = computePoolDiff(state.boardData);
+
+  dom.terrainButtons.forEach((btn) => {
+    const key = btn.dataset.terrain || "";
+    applyPaletteCountBadge(
+      btn,
+      key,
+      poolDiff.hasExpectedPools ? poolDiff.terrains.get(key) : undefined
+    );
+  });
+
+  dom.tokenButtons.forEach((btn) => {
+    const rawToken = btn.dataset.token || "";
+    if (isClearTokenValue(rawToken)) return;
+    applyPaletteCountBadge(
+      btn,
+      `Token ${rawToken}`,
+      poolDiff.hasExpectedPools ? poolDiff.tokens.get(rawToken) : undefined
+    );
+  });
+
+  dom.harborButtons.forEach((btn) => {
+    const key = btn.dataset.harbor || "";
+    if (key === "NONE" || key === "REMOVE") return;
+    applyPaletteCountBadge(
+      btn,
+      `${key} Harbor`,
+      poolDiff.hasExpectedPools ? poolDiff.harbors.get(key) : undefined
+    );
+  });
+
+  if (!dom.poolStatus) return poolDiff;
+
+  if (!poolDiff.hasExpectedPools || !poolDiff.hasMismatches) {
+    dom.poolStatus.hidden = true;
+    if (dom.poolMismatchCount) {
+      dom.poolMismatchCount.hidden = true;
+      dom.poolMismatchCount.textContent = "0";
+    }
+    if (dom.poolMismatchList) {
+      dom.poolMismatchList.replaceChildren();
+      dom.poolMismatchList.hidden = true;
+    }
+    return poolDiff;
+  }
+
+  dom.poolStatus.hidden = false;
+
+  if (dom.poolStatusLabel) {
+    dom.poolStatusLabel.textContent = "Pool Mismatches";
+  }
+  if (dom.poolMismatchCount) {
+    dom.poolMismatchCount.hidden = false;
+    dom.poolMismatchCount.textContent = String(poolDiff.totalMismatches);
+  }
+  if (dom.poolMismatchList) {
+    dom.poolMismatchList.replaceChildren();
+    dom.poolMismatchList.hidden = false;
+    appendPoolMismatchGroup(
+      dom.poolMismatchList,
+      "Terrain",
+      poolDiff.terrainMismatches
+    );
+    appendPoolMismatchGroup(
+      dom.poolMismatchList,
+      "Tokens",
+      poolDiff.tokenMismatches
+    );
+    appendPoolMismatchGroup(
+      dom.poolMismatchList,
+      "Harbors",
+      poolDiff.harborMismatches
+    );
+  }
+
+  return poolDiff;
 }
 
 /**

@@ -746,6 +746,66 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
   }
 
   @Test
+  void computePoolDiffDetectsExcessMissingAndBalancedItemsAcrossAllCategories() {
+    openApp();
+
+    Map<String, Object> result =
+        evalMap(
+            "async () => {"
+                + " const { computePoolDiff } = await import('/js/board-state.js');"
+                + " const noExpected = computePoolDiff({ hexTiles: [], harbors: [] });"
+                + " const board = {"
+                + "   hexTiles: ["
+                + "     { id: 1, terrain: 'FOREST', numberToken: 6 },"
+                + "     { id: 2, terrain: 'HILLS', numberToken: 8 },"
+                + "     { id: 3, terrain: 'DESERT', numberToken: null }"
+                + "   ],"
+                + "   harbors: ["
+                + "     { id: 1, edgeId: 10, type: 'GENERIC' },"
+                + "     { id: 2, edgeId: 11, type: 'WOOD' }"
+                + "   ],"
+                + "   expectedPools: {"
+                + "     terrains: { FOREST: 1, HILLS: 1, DESERT: 1 },"
+                + "     numberTokens: { '6': 1, '8': 1 },"
+                + "     harbors: { GENERIC: 1, WOOD: 1 }"
+                + "   }"
+                + " };"
+                + " const balanced = computePoolDiff(board);"
+                + " board.hexTiles[0].terrain = 'HILLS';"
+                + " board.hexTiles[0].numberToken = 8;"
+                + " board.harbors[1].type = 'ORE';"
+                + " const mismatched = computePoolDiff(board);"
+                + " return {"
+                + "   noExpectedFlag: noExpected.hasExpectedPools,"
+                + "   balancedHasExpected: balanced.hasExpectedPools,"
+                + "   balancedHasMismatches: balanced.hasMismatches,"
+                + "   balancedTotal: balanced.totalMismatches,"
+                + "   mismatchedHasMismatches: mismatched.hasMismatches,"
+                + "   mismatchedTotal: mismatched.totalMismatches,"
+                + "   forestDelta: mismatched.terrains.get('FOREST').delta,"
+                + "   hillsDelta: mismatched.terrains.get('HILLS').delta,"
+                + "   token6Delta: mismatched.tokens.get('6').delta,"
+                + "   token8Delta: mismatched.tokens.get('8').delta,"
+                + "   woodHarborDelta: mismatched.harbors.get('WOOD').delta,"
+                + "   oreHarborDelta: mismatched.harbors.get('ORE').delta"
+                + " };"
+                + "}");
+
+    assertEquals(Boolean.FALSE, result.get("noExpectedFlag"));
+    assertEquals(Boolean.TRUE, result.get("balancedHasExpected"));
+    assertEquals(Boolean.FALSE, result.get("balancedHasMismatches"));
+    assertEquals(0, requireNumber(result, "balancedTotal").intValue());
+    assertEquals(Boolean.TRUE, result.get("mismatchedHasMismatches"));
+    assertEquals(6, requireNumber(result, "mismatchedTotal").intValue());
+    assertEquals(-1, requireNumber(result, "forestDelta").intValue());
+    assertEquals(1, requireNumber(result, "hillsDelta").intValue());
+    assertEquals(-1, requireNumber(result, "token6Delta").intValue());
+    assertEquals(1, requireNumber(result, "token8Delta").intValue());
+    assertEquals(-1, requireNumber(result, "woodHarborDelta").intValue());
+    assertEquals(1, requireNumber(result, "oreHarborDelta").intValue());
+  }
+
+  @Test
   void cssThemeTokensLoadFromColorsCssWithoutMissingVariables() {
     List<String> consoleWarnings = new ArrayList<>();
     page.onConsoleMessage(
