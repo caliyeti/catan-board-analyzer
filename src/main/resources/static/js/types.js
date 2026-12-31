@@ -129,6 +129,34 @@
  */
 
 /**
+ * @typedef {Object} ScenarioPools
+ * @property {Object.<string, number>} terrains
+ * @property {Object.<string, number>} numberTokens
+ * @property {Object.<string, number>} harbors
+ */
+
+/**
+ * @typedef {Object} PoolItemDiff
+ * @property {string} key
+ * @property {number} actual
+ * @property {number} expected
+ * @property {number} delta
+ */
+
+/**
+ * @typedef {Object} PoolDiffSummary
+ * @property {boolean} hasExpectedPools
+ * @property {boolean} hasMismatches
+ * @property {number} totalMismatches
+ * @property {Map<string, PoolItemDiff>} terrains
+ * @property {Map<string, PoolItemDiff>} tokens
+ * @property {Map<string, PoolItemDiff>} harbors
+ * @property {PoolItemDiff[]} terrainMismatches
+ * @property {PoolItemDiff[]} tokenMismatches
+ * @property {PoolItemDiff[]} harborMismatches
+ */
+
+/**
  * @typedef {Object} BoardData
  * @property {BoardOrientation|string} orientation
  * @property {string} scenario
@@ -141,6 +169,7 @@
  * @property {Intersection[]} intersections
  * @property {Harbor[]} harbors
  * @property {Path[]} paths
+ * @property {ScenarioPools} [expectedPools]
  */
 
 /**
@@ -260,6 +289,10 @@
  * @property {HTMLButtonElement|null} restoreTerrainBtn
  * @property {HTMLButtonElement|null} restoreTokensBtn
  * @property {HTMLButtonElement|null} restoreHarborsBtn
+ * @property {HTMLElement|null} poolStatus
+ * @property {HTMLElement|null} poolStatusLabel
+ * @property {HTMLElement|null} poolMismatchCount
+ * @property {HTMLElement|null} poolMismatchList
  * @property {HTMLElement|null} modifyBoardHint
  * @property {HTMLDetailsElement|null} modifyTerrainSection
  * @property {HTMLDetailsElement|null} modifyTokenSection

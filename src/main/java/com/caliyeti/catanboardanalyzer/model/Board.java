@@ -20,6 +20,7 @@ import java.util.List;
  * @param intersections immutable list of deduplicated {@link Intersection} vertices
  * @param harbors immutable list of placed {@link Harbor} instances
  * @param paths immutable list of deduplicated {@link Path} edges connecting intersections
+ * @param expectedPools immutable official {@link ScenarioPools} counts for the active scenario
  */
 public record Board(
         String orientation,
@@ -31,17 +32,60 @@ public record Board(
         List<HexTile> hexTiles,
         List<Intersection> intersections,
         List<Harbor> harbors,
-        List<Path> paths
+        List<Path> paths,
+        ScenarioPools expectedPools
 ) {
     /**
      * Defensively copies collection components into immutable lists, replacing {@code null} with an
-     * empty list.
+     * empty list or empty {@link ScenarioPools}.
      */
     public Board {
         hexTiles = hexTiles == null ? List.of() : List.copyOf(hexTiles);
         intersections = intersections == null ? List.of() : List.copyOf(intersections);
         harbors = harbors == null ? List.of() : List.copyOf(harbors);
         paths = paths == null ? List.of() : List.copyOf(paths);
+        expectedPools = expectedPools == null ? ScenarioPools.empty() : expectedPools;
+    }
+
+    /**
+     * Convenience constructor defaulting {@code expectedPools} to {@link ScenarioPools#empty()}.
+     *
+     * @param orientation hex orientation used to compute coordinates
+     * @param scenario canonical scenario key
+     * @param seed canonical seed string
+     * @param hexRadius hex radius in pixels
+     * @param canvasWidth canvas width in pixels
+     * @param canvasHeight canvas height in pixels
+     * @param hexTiles hex tiles on the board
+     * @param intersections deduplicated intersections
+     * @param harbors placed harbors
+     * @param paths deduplicated paths
+     */
+    public Board(
+            String orientation,
+            String scenario,
+            String seed,
+            double hexRadius,
+            double canvasWidth,
+            double canvasHeight,
+            List<HexTile> hexTiles,
+            List<Intersection> intersections,
+            List<Harbor> harbors,
+            List<Path> paths
+    ) {
+        this(
+                orientation,
+                scenario,
+                seed,
+                hexRadius,
+                canvasWidth,
+                canvasHeight,
+                hexTiles,
+                intersections,
+                harbors,
+                paths,
+                ScenarioPools.empty()
+        );
     }
 
     /**

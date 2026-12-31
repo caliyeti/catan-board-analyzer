@@ -203,7 +203,8 @@ public class BoardService {
                 hexTiles,
                 intersections,
                 harbors,
-                paths
+                paths,
+                scenarioRegistry.getExpectedPools(scenario)
         );
     }
 }

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.caliyeti.catanboardanalyzer.model.PathType;
 import com.caliyeti.catanboardanalyzer.model.Scenario;
+import com.caliyeti.catanboardanalyzer.model.ScenarioPools;
 import com.caliyeti.catanboardanalyzer.model.ScenarioTopology;
 import com.caliyeti.catanboardanalyzer.model.ScenarioTopology.HexTileTopology;
 import com.caliyeti.catanboardanalyzer.model.ScenarioTopology.IntersectionTopology;
@@ -43,6 +44,19 @@ class ScenarioRegistryTest {
     assertEquals(18, registry.getNumberTokenPool(Scenario.CATAN_3_4).size());
     assertEquals(9, registry.getHarborPool(Scenario.CATAN_3_4).size());
     assertEquals(30, registry.getHarborSlotPathIds(Scenario.CATAN_3_4).size());
+
+    ScenarioPools expectedPools = registry.getExpectedPools(Scenario.CATAN_3_4);
+    assertNotNull(expectedPools);
+    assertEquals(
+        19, expectedPools.terrains().values().stream().mapToInt(Integer::intValue).sum());
+    assertEquals(
+        18, expectedPools.numberTokens().values().stream().mapToInt(Integer::intValue).sum());
+    assertEquals(9, expectedPools.harbors().values().stream().mapToInt(Integer::intValue).sum());
+    assertEquals(4, expectedPools.terrains().get("FOREST"));
+    assertEquals(1, expectedPools.terrains().get("DESERT"));
+    assertEquals(2, expectedPools.numberTokens().get(6));
+    assertEquals(4, expectedPools.harbors().get("GENERIC"));
+    assertEquals(1, expectedPools.harbors().get("SHEEP"));
   }
 
   @Test
@@ -64,6 +78,19 @@ class ScenarioRegistryTest {
     assertEquals(28, registry.getNumberTokenPool(Scenario.CATAN_5_6).size());
     assertEquals(11, registry.getHarborPool(Scenario.CATAN_5_6).size());
     assertEquals(38, registry.getHarborSlotPathIds(Scenario.CATAN_5_6).size());
+
+    ScenarioPools expectedPools = registry.getExpectedPools(Scenario.CATAN_5_6);
+    assertNotNull(expectedPools);
+    assertEquals(
+        30, expectedPools.terrains().values().stream().mapToInt(Integer::intValue).sum());
+    assertEquals(
+        28, expectedPools.numberTokens().values().stream().mapToInt(Integer::intValue).sum());
+    assertEquals(11, expectedPools.harbors().values().stream().mapToInt(Integer::intValue).sum());
+    assertEquals(6, expectedPools.terrains().get("FOREST"));
+    assertEquals(2, expectedPools.terrains().get("DESERT"));
+    assertEquals(3, expectedPools.numberTokens().get(6));
+    assertEquals(5, expectedPools.harbors().get("GENERIC"));
+    assertEquals(2, expectedPools.harbors().get("SHEEP"));
   }
 
   @ParameterizedTest

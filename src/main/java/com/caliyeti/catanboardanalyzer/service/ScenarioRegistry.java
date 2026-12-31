@@ -4,6 +4,7 @@ import com.caliyeti.catanboardanalyzer.model.PathType;
 import com.caliyeti.catanboardanalyzer.model.Scenario;
 import com.caliyeti.catanboardanalyzer.model.ScenarioMapLayout.AxialCoord;
 import com.caliyeti.catanboardanalyzer.model.ScenarioPool.HarborType;
+import com.caliyeti.catanboardanalyzer.model.ScenarioPools;
 import com.caliyeti.catanboardanalyzer.model.ScenarioTopology;
 import com.caliyeti.catanboardanalyzer.model.ScenarioTopology.HexTileTopology;
 import com.caliyeti.catanboardanalyzer.model.ScenarioTopology.IntersectionTopology;
@@ -51,6 +52,7 @@ public class ScenarioRegistry {
     private final Map<Scenario, List<String>> terrainPools = new EnumMap<>(Scenario.class);
     private final Map<Scenario, List<Integer>> numberTokenPools = new EnumMap<>(Scenario.class);
     private final Map<Scenario, List<HarborType>> harborPools = new EnumMap<>(Scenario.class);
+    private final Map<Scenario, ScenarioPools> expectedPools = new EnumMap<>(Scenario.class);
 
     /**
      * Initializes and caches static topologies, coordinates, and official pools for
@@ -174,6 +176,16 @@ public class ScenarioRegistry {
         return harborPools.get(scenario);
     }
 
+    /**
+     * Returns the official expected item count maps ({@link ScenarioPools}) for the given scenario.
+     *
+     * @param scenario target scenario
+     * @return immutable {@link ScenarioPools} count summary, or {@code null} if unregistered
+     */
+    public ScenarioPools getExpectedPools(Scenario scenario) {
+        return expectedPools.get(scenario);
+    }
+
     private List<Integer> getPossibleHarborPathIds(List<PathTopology> paths) {
         List<Integer> ids = paths.stream()
                 .filter(p -> p.type() == PathType.COASTAL)
@@ -276,6 +288,7 @@ public class ScenarioRegistry {
         terrainPools.put(scenario, List.copyOf(terrainPool));
         numberTokenPools.put(scenario, List.copyOf(numberTokenPool));
         harborPools.put(scenario, List.copyOf(harborPool));
+        expectedPools.put(scenario, ScenarioPools.fromLists(terrainPool, numberTokenPool, harborPool));
     }
 
     private static List<AxialCoord> hexRows(int[][] rowBounds) {

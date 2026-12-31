@@ -339,6 +339,174 @@ export function computeBoardDiff(baseline, boardData) {
 }
 
 /**
+ * Builds an ordered {@link PoolItemDiff} map and filtered mismatch list by
+ * comparing actual board counts against expected scenario box counts.
+ *
+ * @param {Map<string, number>} actualCounts
+ * @param {Object.<string, number>|null|undefined} expectedMap
+ * @param {string[]} preferredOrder
+ * @param {boolean} [sortNumeric=false]
+ * @returns {{ map: Map<string, PoolItemDiff>, mismatches: PoolItemDiff[] }}
+ */
+function buildPoolCategoryDiff(
+  actualCounts,
+  expectedMap,
+  preferredOrder,
+  sortNumeric = false
+) {
+  const keySet = new Set();
+  const orderedKeys = [];
+
+  for (const key of preferredOrder) {
+    if (
+      (expectedMap && Object.prototype.hasOwnProperty.call(expectedMap, key)) ||
+      actualCounts.has(key)
+    ) {
+      keySet.add(key);
+      orderedKeys.push(key);
+    }
+  }
+
+  const remainingKeys = [];
+  if (expectedMap) {
+    for (const key of Object.keys(expectedMap)) {
+      if (!keySet.has(key)) {
+        keySet.add(key);
+        remainingKeys.push(key);
+      }
+    }
+  }
+  for (const key of actualCounts.keys()) {
+    if (!keySet.has(key)) {
+      keySet.add(key);
+      remainingKeys.push(key);
+    }
+  }
+
+  if (sortNumeric) {
+    remainingKeys.sort((a, b) => Number(a) - Number(b));
+  } else {
+    remainingKeys.sort();
+  }
+
+  const allKeys = [...orderedKeys, ...remainingKeys];
+  if (sortNumeric) {
+    allKeys.sort((a, b) => Number(a) - Number(b));
+  }
+
+  /** @type {Map<string, PoolItemDiff>} */
+  const map = new Map();
+  /** @type {PoolItemDiff[]} */
+  const mismatches = [];
+
+  for (const key of allKeys) {
+    const actual = actualCounts.get(key) || 0;
+    const expected =
+      expectedMap && Object.prototype.hasOwnProperty.call(expectedMap, key)
+        ? Number(expectedMap[key]) || 0
+        : 0;
+    const delta = actual - expected;
+    /** @type {PoolItemDiff} */
+    const item = { key, actual, expected, delta };
+    map.set(key, item);
+    if (delta !== 0) {
+      mismatches.push(item);
+    }
+  }
+
+  return { map, mismatches };
+}
+
+/**
+ * Computes live item-pool differences (`actual - expected`) across terrains,
+ * dice-roll number tokens (`2`–`12`), and harbors using `boardData.expectedPools`.
+ *
+ * @param {BoardData|null|undefined} boardData
+ * @returns {PoolDiffSummary}
+ */
+export function computePoolDiff(boardData) {
+  const expected = boardData?.expectedPools;
+  const hasExpectedPools = Boolean(
+    expected &&
+      (Object.keys(expected.terrains || {}).length > 0 ||
+        Object.keys(expected.numberTokens || {}).length > 0 ||
+        Object.keys(expected.harbors || {}).length > 0)
+  );
+
+  if (!boardData || !hasExpectedPools) {
+    return {
+      hasExpectedPools: false,
+      hasMismatches: false,
+      totalMismatches: 0,
+      terrains: new Map(),
+      tokens: new Map(),
+      harbors: new Map(),
+      terrainMismatches: [],
+      tokenMismatches: [],
+      harborMismatches: [],
+    };
+  }
+
+  /** @type {Map<string, number>} */
+  const actualTerrains = new Map();
+  /** @type {Map<string, number>} */
+  const actualTokens = new Map();
+  for (const tile of boardData.hexTiles || []) {
+    if (tile.terrain) {
+      actualTerrains.set(tile.terrain, (actualTerrains.get(tile.terrain) || 0) + 1);
+    }
+    if (tile.numberToken != null) {
+      const tokenKey = String(tile.numberToken);
+      actualTokens.set(tokenKey, (actualTokens.get(tokenKey) || 0) + 1);
+    }
+  }
+
+  /** @type {Map<string, number>} */
+  const actualHarbors = new Map();
+  for (const harbor of boardData.harbors || []) {
+    if (harbor.type) {
+      actualHarbors.set(harbor.type, (actualHarbors.get(harbor.type) || 0) + 1);
+    }
+  }
+
+  const terrainResult = buildPoolCategoryDiff(
+    actualTerrains,
+    expected.terrains,
+    ["FOREST", "PASTURE", "FIELDS", "HILLS", "MOUNTAINS", "DESERT", "SEA"],
+    false
+  );
+  const tokenResult = buildPoolCategoryDiff(
+    actualTokens,
+    expected.numberTokens,
+    ["2", "3", "4", "5", "6", "8", "9", "10", "11", "12"],
+    true
+  );
+  const harborResult = buildPoolCategoryDiff(
+    actualHarbors,
+    expected.harbors,
+    ["GENERIC", "WOOD", "SHEEP", "WHEAT", "BRICK", "ORE"],
+    false
+  );
+
+  const totalMismatches =
+    terrainResult.mismatches.length +
+    tokenResult.mismatches.length +
+    harborResult.mismatches.length;
+
+  return {
+    hasExpectedPools: true,
+    hasMismatches: totalMismatches > 0,
+    totalMismatches,
+    terrains: terrainResult.map,
+    tokens: tokenResult.map,
+    harbors: harborResult.map,
+    terrainMismatches: terrainResult.mismatches,
+    tokenMismatches: tokenResult.mismatches,
+    harborMismatches: harborResult.mismatches,
+  };
+}
+
+/**
  * Rebuilds the fast ID-to-entity lookup maps from `state.boardData` and links
  * each coastal `path.harbor` reference to the canonical `Harbor` object in
  * `state.boardData.harbors` so harbor edits never leave stale deserialized

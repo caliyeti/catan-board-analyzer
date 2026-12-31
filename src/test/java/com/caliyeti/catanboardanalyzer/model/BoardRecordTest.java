@@ -50,4 +50,28 @@ class BoardRecordTest {
     assertTrue(new Intersection(2, 0, 0, null, null).adjacentHexTileIds().isEmpty());
     assertTrue(new Harbor(2, 11, HarborType.GENERIC, null).intersectionIds().isEmpty());
   }
+
+  @Test
+  void scenarioPoolsDefensivelyCopiesAndTalliesListsDeterministically() {
+    Board boardWithNullPools =
+        new Board(
+            "pointy", "catan-3-4", "1", 38.0, 600.0, 600.0, List.of(), List.of(), List.of(),
+            List.of(), null);
+    assertEquals(ScenarioPools.empty(), boardWithNullPools.expectedPools());
+
+    ScenarioPools pools =
+        ScenarioPools.fromLists(
+            List.of("FOREST", "FOREST", "DESERT"),
+            List.of(8, 2, 8),
+            List.of(ScenarioPool.HarborType.GENERIC, ScenarioPool.HarborType.WOOD));
+
+    assertEquals(2, pools.terrains().get("FOREST"));
+    assertEquals(1, pools.terrains().get("DESERT"));
+    assertEquals(List.of(2, 8), new ArrayList<>(pools.numberTokens().keySet()));
+    assertEquals(1, pools.numberTokens().get(2));
+    assertEquals(2, pools.numberTokens().get(8));
+    assertEquals(1, pools.harbors().get("GENERIC"));
+    assertEquals(1, pools.harbors().get("WOOD"));
+    assertThrows(UnsupportedOperationException.class, () -> pools.terrains().put("HILLS", 1));
+  }
 }
