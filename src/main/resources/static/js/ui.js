@@ -4,6 +4,7 @@ import {
   computeBoardDiff,
   restoreTerrainsFromSnapshot,
   restoreTokensFromSnapshot,
+  restoreHarborsFromSnapshot,
   restoreBoardFromSnapshot,
   rebuildLookupMaps,
   getBoardHexSeed,
@@ -80,6 +81,9 @@ export const dom = {
   ),
   restoreTokensBtn: /** @type {HTMLButtonElement|null} */ (
     document.getElementById("restore-tokens-btn")
+  ),
+  restoreHarborsBtn: /** @type {HTMLButtonElement|null} */ (
+    document.getElementById("restore-harbors-btn")
   ),
   modifyBoardHint: document.getElementById("modify-board-hint"),
   modifyTerrainSection: /** @type {HTMLDetailsElement|null} */ (
@@ -223,6 +227,10 @@ export function updateModifiedIndicator() {
   if (dom.restoreTokensBtn) {
     dom.restoreTokensBtn.hidden = !diff.hasTokenChanges;
     dom.restoreTokensBtn.disabled = !diff.hasTokenChanges;
+  }
+  if (dom.restoreHarborsBtn) {
+    dom.restoreHarborsBtn.hidden = !diff.hasHarborChanges;
+    dom.restoreHarborsBtn.disabled = !diff.hasHarborChanges;
   }
   updateStatusText();
   return diff;
@@ -753,6 +761,24 @@ function refreshCurrentSelection() {
 }
 
 /**
+ * Re-binds an active harbor selection after harbors are rebuilt from the
+ * baseline snapshot: selects the restored harbor on the same coastal edge, or
+ * falls back to selecting the coastal path if the harbor was removed.
+ *
+ * @param {number|null} prevSelectedHarborEdgeId
+ */
+function restoreHarborSelectionByEdge(prevSelectedHarborEdgeId) {
+  if (prevSelectedHarborEdgeId === null) return;
+  const restoredPath = state.pathMap.get(prevSelectedHarborEdgeId) || null;
+  clearSelection();
+  if (restoredPath?.harbor) {
+    state.selectedHarborId = restoredPath.harbor.id;
+  } else if (restoredPath) {
+    state.selectedPathId = restoredPath.id;
+  }
+}
+
+/**
  * Reverts all manual terrain, token, and harbor edits back to the original
  * unmodified baseline snapshot while preserving current layout and orientation.
  */
@@ -762,16 +788,7 @@ export function handleResetBoardClick() {
   const prevSelectedHarborEdgeId = getSelectedHarbor()?.edgeId ?? null;
   restoreBoardFromSnapshot(state.boardData, state.baselineSnapshot);
   rebuildLookupMaps();
-
-  if (prevSelectedHarborEdgeId !== null) {
-    const restoredPath = state.pathMap.get(prevSelectedHarborEdgeId) || null;
-    clearSelection();
-    if (restoredPath?.harbor) {
-      state.selectedHarborId = restoredPath.harbor.id;
-    } else if (restoredPath) {
-      state.selectedPathId = restoredPath.id;
-    }
-  }
+  restoreHarborSelectionByEdge(prevSelectedHarborEdgeId);
 
   refreshCurrentSelection();
   updateModifiedIndicator();
@@ -804,6 +821,26 @@ export function handleRestoreTokensClick() {
   if (!diff.hasTokenChanges) return;
 
   restoreTokensFromSnapshot(state.boardData, state.baselineSnapshot);
+  refreshCurrentSelection();
+  updateModifiedIndicator();
+  renderCanvas(dom.canvas, dom.ctx);
+}
+
+/**
+ * Reverts only manual harbor edits (additions, removals, moves, and type
+ * changes) back to the original unmodified baseline snapshot while keeping hex
+ * terrain and number token edits intact.
+ */
+export function handleRestoreHarborsClick() {
+  if (!state.boardData || !state.baselineSnapshot) return;
+  const diff = computeBoardDiff(state.baselineSnapshot, state.boardData);
+  if (!diff.hasHarborChanges) return;
+
+  const prevSelectedHarborEdgeId = getSelectedHarbor()?.edgeId ?? null;
+  restoreHarborsFromSnapshot(state.boardData, state.baselineSnapshot);
+  rebuildLookupMaps();
+  restoreHarborSelectionByEdge(prevSelectedHarborEdgeId);
+
   refreshCurrentSelection();
   updateModifiedIndicator();
   renderCanvas(dom.canvas, dom.ctx);

@@ -681,6 +681,71 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
   }
 
   @Test
+  void restoreHarborsFromSnapshotRevertsOnlyHarborsAndResyncsPathReferences() {
+    openApp();
+
+    Map<String, Object> result =
+        evalMap(
+            "async () => {"
+                + " const { captureBoardSnapshot, restoreHarborsFromSnapshot, computeBoardDiff } ="
+                + "   await import('/js/board-state.js');"
+                + " const board = {"
+                + "   scenario: 'catan-3-4',"
+                + "   seed: '92',"
+                + "   orientation: 'pointy',"
+                + "   hexRadius: 42,"
+                + "   hexTiles: ["
+                + "     { id: 1, terrain: 'FOREST', numberToken: 6, centerX: 100, centerY: 120 }"
+                + "   ],"
+                + "   paths: ["
+                + "     { id: 10, type: 'COASTAL', startIntersectionId: 1, endIntersectionId: 2, harbor: null },"
+                + "     { id: 11, type: 'COASTAL', startIntersectionId: 2, endIntersectionId: 3, harbor: null }"
+                + "   ],"
+                + "   harbors: [{ id: 1, edgeId: 10, type: 'WOOD', intersectionIds: [1, 2] }]"
+                + " };"
+                + " board.paths[0].harbor = board.harbors[0];"
+                + " const baseline = captureBoardSnapshot(board);"
+                + " board.hexTiles[0].terrain = 'HILLS';"
+                + " board.hexTiles[0].numberToken = 9;"
+                + " board.paths[0].harbor = null;"
+                + " const added = { id: 9, edgeId: 11, type: 'ORE', intersectionIds: [2, 3] };"
+                + " board.harbors = [added];"
+                + " board.paths[1].harbor = added;"
+                + " board.orientation = 'flat';"
+                + " board.hexTiles[0].centerX = 777;"
+                + " restoreHarborsFromSnapshot(board, baseline);"
+                + " const diff = computeBoardDiff(baseline, board);"
+                + " return {"
+                + "   hasTerrainChanges: diff.hasTerrainChanges,"
+                + "   hasTokenChanges: diff.hasTokenChanges,"
+                + "   hasHarborChanges: diff.hasHarborChanges,"
+                + "   isModified: diff.isModified,"
+                + "   t1Terrain: board.hexTiles[0].terrain,"
+                + "   t1Token: board.hexTiles[0].numberToken,"
+                + "   harborCount: board.harbors.length,"
+                + "   path10Harbor: board.paths[0].harbor?.type ?? null,"
+                + "   path10SameRef: board.paths[0].harbor === board.harbors[0],"
+                + "   path11Harbor: board.paths[1].harbor?.type ?? null,"
+                + "   orientation: board.orientation,"
+                + "   centerX: board.hexTiles[0].centerX"
+                + " };"
+                + "}");
+
+    assertEquals(Boolean.TRUE, result.get("hasTerrainChanges"));
+    assertEquals(Boolean.TRUE, result.get("hasTokenChanges"));
+    assertEquals(Boolean.FALSE, result.get("hasHarborChanges"));
+    assertEquals(Boolean.TRUE, result.get("isModified"));
+    assertEquals("HILLS", result.get("t1Terrain"));
+    assertEquals(9, requireNumber(result, "t1Token").intValue());
+    assertEquals(1, requireNumber(result, "harborCount").intValue());
+    assertEquals("WOOD", result.get("path10Harbor"));
+    assertEquals(Boolean.TRUE, result.get("path10SameRef"));
+    assertNull(result.get("path11Harbor"));
+    assertEquals("flat", result.get("orientation"));
+    assertEquals(777, requireNumber(result, "centerX").intValue());
+  }
+
+  @Test
   void cssThemeTokensLoadFromColorsCssWithoutMissingVariables() {
     List<String> consoleWarnings = new ArrayList<>();
     page.onConsoleMessage(

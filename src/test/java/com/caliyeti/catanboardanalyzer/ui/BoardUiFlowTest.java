@@ -1313,6 +1313,171 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertTrue(textOf(statusText).contains("| Modified"));
   }
 
+  @Test
+  void restoreHarborsRevertsOnlyHarborEditsPreservesHitTestingAndClearsModifiedWhenHarborOnly() {
+    openApp();
+
+    Locator resetBtn = page.locator("#reset-board-btn");
+    Locator restoreTerrainBtn = page.locator("#restore-terrain-btn");
+    Locator restoreTokensBtn = page.locator("#restore-tokens-btn");
+    Locator restoreHarborsBtn = page.locator("#restore-harbors-btn");
+    Locator modifiedBadge = page.locator("#modified-badge");
+    Locator statusText = page.locator("#status-text");
+    Locator harborSummary = page.locator("#modify-harbor-summary");
+    Locator removeHarborBtn = page.locator(".harbor-btn[data-harbor='NONE']");
+
+    // 1. Fresh unmodified board hides and disables Restore Harbors
+    assertFalse(restoreHarborsBtn.isVisible());
+    assertTrue(restoreHarborsBtn.isDisabled());
+
+    String initialHarborSignature = getBoardHarborSignature();
+
+    Map<String, Object> targets =
+        evalMap(
+            "async () => {"
+                + " const { getBoardHexTiles, getBoardHarbors, getBoardPaths, getPathEndpoints } ="
+                + "   await import('/js/board-state.js');"
+                + " const { findClickedHarbor } = await import('/js/geometry.js');"
+                + " const rect = document.getElementById('board').getBoundingClientRect();"
+                + " const tile = getBoardHexTiles().find("
+                + "   (t) => t.terrain !== 'DESERT' && t.terrain !== 'SEA' && t.numberToken != null"
+                + " );"
+                + " const harbor = getBoardHarbors().find("
+                + "   (h) => findClickedHarbor(h._screenX, h._screenY)?.id === h.id"
+                + " ) || getBoardHarbors().at(-1);"
+                + " const vacantCoastal = getBoardPaths().find("
+                + "   (p) => p.type === 'COASTAL' && !p.harbor"
+                + " );"
+                + " const vcEnds = getPathEndpoints(vacantCoastal);"
+                + " return {"
+                + "   tileId: tile.id,"
+                + "   tileTerrain: tile.terrain,"
+                + "   tileToken: tile.numberToken,"
+                + "   tileX: rect.left + tile.centerX,"
+                + "   tileY: rect.top + tile.centerY,"
+                + "   harborEdgeId: harbor.edgeId,"
+                + "   harborType: harbor.type,"
+                + "   harborX: rect.left + harbor._screenX,"
+                + "   harborY: rect.top + harbor._screenY,"
+                + "   vacantEdgeId: vacantCoastal.id,"
+                + "   vacantX: rect.left + (vcEnds.start.x + vcEnds.end.x) / 2,"
+                + "   vacantY: rect.top + (vcEnds.start.y + vcEnds.end.y) / 2"
+                + " };"
+                + "}");
+
+    // 2. Terrain-only edit keeps Restore Harbors hidden/disabled
+    page.mouse()
+        .click(
+            requireNumber(targets, "tileX").doubleValue(),
+            requireNumber(targets, "tileY").doubleValue());
+    String editedTerrain = "MOUNTAINS".equals(targets.get("tileTerrain")) ? "FOREST" : "MOUNTAINS";
+    page.locator(".terrain-btn[data-terrain='" + editedTerrain + "']").click();
+    assertTrue(restoreTerrainBtn.isVisible());
+    assertFalse(restoreHarborsBtn.isVisible());
+    assertTrue(restoreHarborsBtn.isDisabled());
+    resetBtn.click();
+    assertFalse(modifiedBadge.isVisible());
+
+    // 3. Harbor-only edit (adding a harbor on a vacant coastal edge) -> Restore Harbors reverts,
+    //    reselects the vacant coastal path, and clears Modified automatically
+    page.mouse()
+        .click(
+            requireNumber(targets, "vacantX").doubleValue(),
+            requireNumber(targets, "vacantY").doubleValue());
+    page.locator(".harbor-btn[data-harbor='ORE']").click();
+    assertTrue(modifiedBadge.isVisible());
+    assertTrue(restoreHarborsBtn.isVisible());
+    assertFalse(restoreHarborsBtn.isDisabled());
+    assertFalse(restoreTerrainBtn.isVisible());
+    assertFalse(restoreTokensBtn.isVisible());
+
+    restoreHarborsBtn.click();
+    assertEquals(initialHarborSignature, getBoardHarborSignature());
+    assertFalse(restoreHarborsBtn.isVisible());
+    assertTrue(restoreHarborsBtn.isDisabled());
+    assertFalse(modifiedBadge.isVisible());
+    assertFalse(textOf(statusText).contains("Modified"));
+    assertTrue(
+        textOf("#selected-tile-info")
+            .startsWith("Path #" + targets.get("vacantEdgeId") + " COASTAL"));
+    assertEquals("Add Harbor", textOf(harborSummary).trim());
+    assertTrue(removeHarborBtn.isDisabled());
+
+    // 4. Mix terrain + token + harbor removal + harbor addition, then click Restore Harbors
+    //    while HexTile is selected -> reverts only harbors and keeps terrain/token edits intact
+    page.mouse()
+        .click(
+            requireNumber(targets, "harborX").doubleValue(),
+            requireNumber(targets, "harborY").doubleValue());
+    page.locator(".harbor-btn[data-harbor='NONE']").click();
+
+    page.mouse()
+        .click(
+            requireNumber(targets, "vacantX").doubleValue(),
+            requireNumber(targets, "vacantY").doubleValue());
+    page.locator(".harbor-btn[data-harbor='WOOD']").click();
+
+    page.mouse()
+        .click(
+            requireNumber(targets, "tileX").doubleValue(),
+            requireNumber(targets, "tileY").doubleValue());
+    String editedToken =
+        Integer.valueOf(8).equals(requireNumber(targets, "tileToken").intValue()) ? "6" : "8";
+    page.locator(".terrain-btn[data-terrain='" + editedTerrain + "']").click();
+    page.locator(".token-btn[data-token='" + editedToken + "']").click();
+
+    assertTrue(restoreHarborsBtn.isVisible());
+    assertFalse(restoreHarborsBtn.isDisabled());
+
+    restoreHarborsBtn.click();
+
+    assertEquals(initialHarborSignature, getBoardHarborSignature());
+    assertFalse(restoreHarborsBtn.isVisible());
+    assertTrue(restoreHarborsBtn.isDisabled());
+    assertTrue(restoreTerrainBtn.isVisible());
+    assertTrue(restoreTokensBtn.isVisible());
+    assertTrue(resetBtn.isVisible());
+    assertTrue(modifiedBadge.isVisible());
+    assertTrue(textOf(statusText).contains("| Modified"));
+
+    Map<String, Object> afterRestore =
+        evalMap(
+            "async ([tileId, harborEdgeId]) => {"
+                + " const { state } = await import('/js/board-state.js');"
+                + " const rect = document.getElementById('board').getBoundingClientRect();"
+                + " const tile = state.hexTileMap.get(tileId);"
+                + " const path = state.pathMap.get(harborEdgeId);"
+                + " const h = path?.harbor;"
+                + " return {"
+                + "   tileTerrain: tile?.terrain,"
+                + "   tileToken: tile?.numberToken,"
+                + "   restoredHarborType: h?.type,"
+                + "   restoredHarborX: rect.left + h._screenX,"
+                + "   restoredHarborY: rect.top + h._screenY"
+                + " };"
+                + "}",
+            List.of(
+                Objects.requireNonNull(targets.get("tileId")),
+                Objects.requireNonNull(targets.get("harborEdgeId"))));
+
+    assertEquals(editedTerrain, afterRestore.get("tileTerrain"));
+    assertEquals(
+        Integer.parseInt(editedToken), requireNumber(afterRestore, "tileToken").intValue());
+    assertEquals(targets.get("harborType"), afterRestore.get("restoredHarborType"));
+
+    // 5. Verify harbor hit-testing and re-editing continue to work accurately after restore
+    page.mouse()
+        .click(
+            requireNumber(afterRestore, "restoredHarborX").doubleValue(),
+            requireNumber(afterRestore, "restoredHarborY").doubleValue());
+    assertTrue(textOf("#selected-tile-info").startsWith("Harbor #"));
+    String reEditedType = "ORE".equals(targets.get("harborType")) ? "WOOD" : "ORE";
+    page.locator(".harbor-btn[data-harbor='" + reEditedType + "']").click();
+    assertTrue(restoreHarborsBtn.isVisible());
+    assertFalse(restoreHarborsBtn.isDisabled());
+    assertNotEquals(initialHarborSignature, getBoardHarborSignature());
+  }
+
   private String getBoardHarborSignature() {
     return Objects.requireNonNull(
         (String)
