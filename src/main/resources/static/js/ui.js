@@ -3,6 +3,7 @@ import {
   clearSelection,
   computeBoardDiff,
   restoreTerrainsFromSnapshot,
+  restoreTokensFromSnapshot,
   restoreBoardFromSnapshot,
   rebuildLookupMaps,
   getBoardHexSeed,
@@ -76,6 +77,9 @@ export const dom = {
   ),
   restoreTerrainBtn: /** @type {HTMLButtonElement|null} */ (
     document.getElementById("restore-terrain-btn")
+  ),
+  restoreTokensBtn: /** @type {HTMLButtonElement|null} */ (
+    document.getElementById("restore-tokens-btn")
   ),
   modifyBoardHint: document.getElementById("modify-board-hint"),
   modifyTerrainSection: /** @type {HTMLDetailsElement|null} */ (
@@ -215,6 +219,10 @@ export function updateModifiedIndicator() {
   if (dom.restoreTerrainBtn) {
     dom.restoreTerrainBtn.hidden = !diff.hasTerrainChanges;
     dom.restoreTerrainBtn.disabled = !diff.hasTerrainChanges;
+  }
+  if (dom.restoreTokensBtn) {
+    dom.restoreTokensBtn.hidden = !diff.hasTokenChanges;
+    dom.restoreTokensBtn.disabled = !diff.hasTokenChanges;
   }
   updateStatusText();
   return diff;
@@ -780,6 +788,22 @@ export function handleRestoreTerrainClick() {
   if (!diff.hasTerrainChanges) return;
 
   restoreTerrainsFromSnapshot(state.boardData, state.baselineSnapshot);
+  refreshCurrentSelection();
+  updateModifiedIndicator();
+  renderCanvas(dom.canvas, dom.ctx);
+}
+
+/**
+ * Reverts only manual number token edits back to the original unmodified
+ * baseline snapshot while keeping terrain and harbor edits intact. Non-token
+ * terrains (`DESERT`, `SEA`) always remain tokenless.
+ */
+export function handleRestoreTokensClick() {
+  if (!state.boardData || !state.baselineSnapshot) return;
+  const diff = computeBoardDiff(state.baselineSnapshot, state.boardData);
+  if (!diff.hasTokenChanges) return;
+
+  restoreTokensFromSnapshot(state.boardData, state.baselineSnapshot);
   refreshCurrentSelection();
   updateModifiedIndicator();
   renderCanvas(dom.canvas, dom.ctx);

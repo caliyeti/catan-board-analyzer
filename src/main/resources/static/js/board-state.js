@@ -216,7 +216,8 @@ export function restoreTerrainsFromSnapshot(targetBoardData, baseline) {
 
 /**
  * Restores all hex tile number tokens on `targetBoardData` from `baseline`
- * without modifying pixel coordinates, orientation, or canvas dimensions.
+ * without modifying terrains, harbors, pixel coordinates, or orientation.
+ * Non-producing terrains (`DESERT`, `SEA`) always remain tokenless (`null`).
  *
  * @param {BoardData} targetBoardData
  * @param {BoardSnapshot|null|undefined} baseline
@@ -224,7 +225,9 @@ export function restoreTerrainsFromSnapshot(targetBoardData, baseline) {
 export function restoreTokensFromSnapshot(targetBoardData, baseline) {
   if (!targetBoardData || !baseline) return;
   for (const tile of targetBoardData.hexTiles || []) {
-    if (baseline.tokens.has(tile.id)) {
+    if (isNonTokenTerrain(tile.terrain)) {
+      tile.numberToken = null;
+    } else if (baseline.tokens.has(tile.id)) {
       tile.numberToken = baseline.tokens.get(tile.id);
     }
   }
@@ -304,10 +307,12 @@ export function computeBoardDiff(baseline, boardData) {
       hasTerrainChanges = true;
     }
     const currentToken = tile.numberToken ?? null;
-    const baseToken = baseline.tokens.has(tile.id)
-      ? baseline.tokens.get(tile.id)
-      : null;
-    if (baseToken !== currentToken) {
+    const expectedToken = isNonTokenTerrain(tile.terrain)
+      ? null
+      : baseline.tokens.has(tile.id)
+        ? baseline.tokens.get(tile.id)
+        : null;
+    if (expectedToken !== currentToken) {
       hasTokenChanges = true;
     }
   }
@@ -334,13 +339,21 @@ export function computeBoardDiff(baseline, boardData) {
 }
 
 /**
- * Rebuilds the fast ID-to-entity lookup maps from `state.boardData`.
+ * Rebuilds the fast ID-to-entity lookup maps from `state.boardData` and links
+ * each coastal `path.harbor` reference to the canonical `Harbor` object in
+ * `state.boardData.harbors` so harbor edits never leave stale deserialized
+ * copies on `Path` objects.
  */
 export function rebuildLookupMaps() {
   state.hexTileMap = new Map(getBoardHexTiles().map((t) => [t.id, t]));
   state.intersectionMap = new Map(getBoardIntersections().map((i) => [i.id, i]));
   state.pathMap = new Map(getBoardPaths().map((p) => [p.id, p]));
   state.harborMap = new Map(getBoardHarbors().map((h) => [h.id, h]));
+
+  const harborByEdgeId = new Map(getBoardHarbors().map((h) => [h.edgeId, h]));
+  for (const path of getBoardPaths()) {
+    path.harbor = harborByEdgeId.get(path.id) || null;
+  }
 }
 
 /**
