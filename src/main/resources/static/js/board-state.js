@@ -12,6 +12,9 @@ export const state = {
   harborMap: new Map(),
   activeScenario: null,
   seed: String(Date.now()),
+  baselineSnapshot: null,
+  isModified: false,
+  statusMeta: null,
 
   // Viewport
   cssSize: { width: 0, height: 0 },
@@ -67,6 +70,169 @@ export function getBoardPaths() {
 /** @returns {Harbor[]} */
 export function getBoardHarbors() {
   return Array.isArray(state.boardData?.harbors) ? state.boardData.harbors : [];
+}
+
+/**
+ * Clears the unmodified baseline snapshot and resets dirty state before
+ * generating a fresh board.
+ */
+export function clearBaselineSnapshot() {
+  state.baselineSnapshot = null;
+  state.isModified = false;
+}
+
+/**
+ * Captures a coordinate-independent snapshot of a board's terrains, number
+ * tokens, and coastal harbor assignments (keyed by coastal path `edgeId`).
+ *
+ * @param {BoardData|null|undefined} boardData
+ * @returns {BoardSnapshot|null}
+ */
+export function captureBoardSnapshot(boardData) {
+  if (!boardData) return null;
+
+  const terrains = new Map();
+  const tokens = new Map();
+  for (const tile of boardData.hexTiles || []) {
+    terrains.set(tile.id, tile.terrain);
+    tokens.set(tile.id, tile.numberToken ?? null);
+  }
+
+  const harbors = new Map();
+  for (const harbor of boardData.harbors || []) {
+    harbors.set(harbor.edgeId, harbor.type);
+  }
+
+  return {
+    scenario: String(boardData.scenario ?? ""),
+    seed: String(boardData.seed ?? ""),
+    terrains,
+    tokens,
+    harbors,
+  };
+}
+
+/**
+ * Captures the current editable terrains, tokens, and harbors (preserving
+ * harbor IDs) so manual edits survive orientation changes and window resizes.
+ *
+ * @param {BoardData|null|undefined} boardData
+ * @returns {BoardOverrides|null}
+ */
+export function captureBoardOverrides(boardData) {
+  if (!boardData) return null;
+
+  const terrains = new Map();
+  const tokens = new Map();
+  for (const tile of boardData.hexTiles || []) {
+    terrains.set(tile.id, tile.terrain);
+    tokens.set(tile.id, tile.numberToken ?? null);
+  }
+
+  const harbors = new Map();
+  for (const harbor of boardData.harbors || []) {
+    harbors.set(harbor.edgeId, { id: harbor.id, type: harbor.type });
+  }
+
+  return { terrains, tokens, harbors };
+}
+
+/**
+ * Re-applies captured terrain, number-token, and harbor overrides onto a
+ * freshly computed board layout (for example after an orientation change or
+ * viewport resize).
+ *
+ * @param {BoardData} targetBoardData
+ * @param {BoardOverrides|null|undefined} overrides
+ */
+export function applyBoardOverrides(targetBoardData, overrides) {
+  if (!targetBoardData || !overrides) return;
+
+  for (const tile of targetBoardData.hexTiles || []) {
+    if (overrides.terrains.has(tile.id)) {
+      tile.terrain = overrides.terrains.get(tile.id);
+    }
+    if (overrides.tokens.has(tile.id)) {
+      tile.numberToken = overrides.tokens.get(tile.id);
+    }
+  }
+
+  const rebuiltHarbors = [];
+  for (const path of targetBoardData.paths || []) {
+    path.harbor = null;
+    if (overrides.harbors.has(path.id)) {
+      const override = overrides.harbors.get(path.id);
+      /** @type {Harbor} */
+      const harbor = {
+        id: override.id,
+        edgeId: path.id,
+        type: override.type,
+        intersectionIds: [path.startIntersectionId, path.endIntersectionId],
+      };
+      path.harbor = harbor;
+      rebuiltHarbors.push(harbor);
+    }
+  }
+  targetBoardData.harbors = rebuiltHarbors;
+}
+
+/**
+ * Compares the current board against an unmodified {@link BoardSnapshot} across
+ * terrains, number tokens, and harbors (matched by coastal `edgeId`).
+ *
+ * @param {BoardSnapshot|null|undefined} baseline
+ * @param {BoardData|null|undefined} boardData
+ * @returns {BoardDiffSummary}
+ */
+export function computeBoardDiff(baseline, boardData) {
+  if (!baseline || !boardData) {
+    return {
+      isModified: false,
+      hasTerrainChanges: false,
+      hasTokenChanges: false,
+      hasHarborChanges: false,
+    };
+  }
+
+  let hasTerrainChanges = false;
+  let hasTokenChanges = false;
+  const tiles = boardData.hexTiles || [];
+
+  if (tiles.length !== baseline.terrains.size) {
+    hasTerrainChanges = true;
+  }
+  for (const tile of tiles) {
+    if (baseline.terrains.get(tile.id) !== tile.terrain) {
+      hasTerrainChanges = true;
+    }
+    const currentToken = tile.numberToken ?? null;
+    const baseToken = baseline.tokens.has(tile.id)
+      ? baseline.tokens.get(tile.id)
+      : null;
+    if (baseToken !== currentToken) {
+      hasTokenChanges = true;
+    }
+  }
+
+  let hasHarborChanges = false;
+  const currentHarbors = boardData.harbors || [];
+  if (currentHarbors.length !== baseline.harbors.size) {
+    hasHarborChanges = true;
+  } else {
+    for (const harbor of currentHarbors) {
+      if (baseline.harbors.get(harbor.edgeId) !== harbor.type) {
+        hasHarborChanges = true;
+        break;
+      }
+    }
+  }
+
+  return {
+    isModified: hasTerrainChanges || hasTokenChanges || hasHarborChanges,
+    hasTerrainChanges,
+    hasTokenChanges,
+    hasHarborChanges,
+  };
 }
 
 /**

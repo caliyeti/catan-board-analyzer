@@ -1,6 +1,9 @@
 import {
   state,
   clearSelection,
+  computeBoardDiff,
+  getBoardHexSeed,
+  getBoardHexTiles,
   getBoardPaths,
   getBoardHarbors,
   getTouchingHexTilesForIntersections,
@@ -62,6 +65,7 @@ export const dom = {
   modifyBoardSection: /** @type {HTMLDetailsElement|null} */ (
     document.getElementById("modify-board-section")
   ),
+  modifiedBadge: document.getElementById("modified-badge"),
   modifyBoardHint: document.getElementById("modify-board-hint"),
   modifyTerrainSection: /** @type {HTMLDetailsElement|null} */ (
     document.getElementById("modify-terrain-section")
@@ -161,6 +165,41 @@ export function updateSeedClearButton() {
 }
 
 /**
+ * Renders the sidebar `#status-text` summary including active seed, optional
+ * `Modified` marker, board counts, viewport size, and Best Fit label.
+ */
+export function updateStatusText() {
+  if (!dom.statusText || !state.statusMeta) return;
+  const { width, height, orientation, selectedOrientation } = state.statusMeta;
+  const seed = getBoardHexSeed();
+  const seedLabel = seed !== null ? `${seed}` : "";
+  const modifiedSuffix = state.isModified ? " | Modified" : "";
+  const isBestFit =
+    selectedOrientation === "best-fit" || selectedOrientation === "auto";
+  const orientationLabel = orientation === "flat" ? "Flat-Top" : "Pointy-Top";
+  const bestFitSuffix = isBestFit ? ` | Best Fit (${orientationLabel})` : "";
+
+  dom.statusText.textContent = `Seed: ${seedLabel}${modifiedSuffix} | ${getBoardHexTiles().length} HexTiles, ${getBoardPaths().length} paths (${width}×${height}px)${bestFitSuffix}`;
+}
+
+/**
+ * Recomputes `state.isModified` against `state.baselineSnapshot`, toggles the
+ * `#modified-badge` indicator, and refreshes `#status-text`.
+ *
+ * @returns {BoardDiffSummary}
+ */
+export function updateModifiedIndicator() {
+  const diff = computeBoardDiff(state.baselineSnapshot, state.boardData);
+  state.isModified = diff.isModified;
+
+  if (dom.modifiedBadge) {
+    dom.modifiedBadge.hidden = !state.isModified;
+  }
+  updateStatusText();
+  return diff;
+}
+
+/**
  * Updates the active seed readout in the Generate New Board section.
  *
  * @param {string|number|null|undefined} seed
@@ -205,26 +244,24 @@ export async function handleCopySeedClick() {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(seedText);
-    } else {
-      const temp = document.createElement("textarea");
-      temp.value = seedText;
-      temp.setAttribute("readonly", "");
-      temp.style.position = "absolute";
-      temp.style.left = "-9999px";
-      document.body.appendChild(temp);
-      temp.select();
-      document.execCommand("copy");
-      document.body.removeChild(temp);
+      if (dom.copySeedBtn) {
+        dom.copySeedBtn.textContent = "Copied!";
+        clearTimeout(copyResetTimer);
+        copyResetTimer = setTimeout(() => {
+          if (dom.copySeedBtn) {
+            dom.copySeedBtn.textContent = "Copy";
+          }
+        }, 1500);
+      }
+      return;
     }
 
-    if (dom.copySeedBtn) {
-      dom.copySeedBtn.textContent = "Copied!";
-      clearTimeout(copyResetTimer);
-      copyResetTimer = setTimeout(() => {
-        if (dom.copySeedBtn) {
-          dom.copySeedBtn.textContent = "Copy";
-        }
-      }, 1500);
+    if (dom.activeSeedValue && window.getSelection) {
+      const range = document.createRange();
+      range.selectNodeContents(dom.activeSeedValue);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
     }
   } catch (err) {
     console.error("Failed to copy seed:", err);
@@ -630,7 +667,7 @@ export function handleDocumentClick(event) {
   if (!dom.sidebar?.classList.contains("open")) return;
   const target = event.target;
   if (
-    target instanceof Node &&
+    target instanceof Element &&
     !dom.sidebar.contains(target) &&
     !dom.menuToggle?.contains(target)
   ) {
@@ -642,6 +679,7 @@ export function handleDocumentClick(event) {
  * Toggles the mobile sidebar drawer open or closed.
  */
 export function handleMenuToggleClick() {
+  if (!dom.sidebar || !dom.menuToggle) return;
   const isOpen = dom.sidebar.classList.toggle("open");
   dom.menuToggle.setAttribute("aria-expanded", String(isOpen));
   dom.menuToggle.textContent = isOpen ? "✕ Close" : "☰ Menu";
@@ -688,6 +726,7 @@ export function handleTerrainButtonClick(event) {
   }
 
   updateSelection({ hexTile: selectedHexTile });
+  updateModifiedIndicator();
   renderCanvas(dom.canvas, dom.ctx);
 }
 
@@ -709,6 +748,7 @@ export function handleTokenButtonClick(event) {
     : Number(state.brushToken);
 
   updateSelection({ hexTile: selectedHexTile });
+  updateModifiedIndicator();
   renderCanvas(dom.canvas, dom.ctx);
 }
 
@@ -741,13 +781,14 @@ export function handleHarborButtonClick(event) {
       harbor.type = state.brushHarbor;
       updateSelection({ harbor });
     }
+    updateModifiedIndicator();
     renderCanvas(dom.canvas, dom.ctx);
     return;
   }
 
   // Case 2: Attaching, updating, or removing a harbor on a selected COASTAL path
   const path = getSelectedPath();
-  if (path?.type !== "COASTAL" || !state.brushHarbor) {
+  if (!path || path.type !== "COASTAL" || !state.brushHarbor) {
     return;
   }
 
@@ -758,7 +799,9 @@ export function handleHarborButtonClick(event) {
       removeHarbor(attachedHarbor.id);
       clearSelection();
       state.selectedPathId = path.id;
-      updateSelection({ path });
+      const updatedPath = state.pathMap.get(path.id) || null;
+      updateSelection({ path: updatedPath });
+      updateModifiedIndicator();
       renderCanvas(dom.canvas, dom.ctx);
     }
     return;
@@ -772,6 +815,7 @@ export function handleHarborButtonClick(event) {
     const harbors = getBoardHarbors();
     const nextId =
       harbors.reduce((max, h) => Math.max(max, Number(h.id) || 0), 0) + 1;
+    /** @type {Harbor} */
     const newHarbor = {
       id: nextId,
       edgeId: path.id,
@@ -786,6 +830,7 @@ export function handleHarborButtonClick(event) {
   }
 
   updateSelection({ harbor: path.harbor });
+  updateModifiedIndicator();
   renderCanvas(dom.canvas, dom.ctx);
 }
 
@@ -830,7 +875,10 @@ export function handleCanvasClick(event) {
     const toggleOff = state.selectedPathId === hitPath.id;
     clearSelection();
     state.selectedPathId = toggleOff ? null : hitPath.id;
-    updateSelection({ path: toggleOff ? null : hitPath });
+    const selectedPath = toggleOff
+      ? null
+      : state.pathMap.get(hitPath.id) || null;
+    updateSelection({ path: selectedPath });
     renderCanvas(dom.canvas, dom.ctx);
     return;
   }

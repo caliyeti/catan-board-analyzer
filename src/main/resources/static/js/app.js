@@ -1,4 +1,4 @@
-import { state } from "./board-state.js";
+import { state, clearBaselineSnapshot } from "./board-state.js";
 import {
   dom,
   parseSeedInput,
@@ -67,6 +67,7 @@ export function handleShuffleClick() {
   }
 
   setSeedError(null);
+  clearBaselineSnapshot();
   state.activeScenario = dom.scenarioSelect?.value || state.activeScenario;
   state.seed =
     parsed.seed !== null ? parsed.seed : generateRandomSeed(state.seed);
