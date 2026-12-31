@@ -573,7 +573,7 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
   }
 
   @Test
-  void seedInputReproducesBoardValidatesErrorsAndClearsToRandom() {
+  void seedInputReproducesNumericAndNamedBoardsValidatesLengthAndClearsToRandom() {
     openApp();
 
     Locator seedInput = page.locator("#seed-input");
@@ -585,32 +585,20 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertFalse(seedClearBtn.isVisible());
     assertFalse(seedError.isVisible());
 
-    // 1. Enter explicit seed and submit via Enter key
-    seedInput.fill("12345");
+    // 1. Enter a named text seed (with spaces & punctuation) and submit via Enter key
+    seedInput.fill("friday night #1");
     assertTrue(seedClearBtn.isVisible());
     page.waitForResponse(
-        resp ->
-            resp.url().contains("/api/board")
-                && resp.url().contains("seed=12345")
-                && resp.status() == 200,
+        resp -> resp.url().contains("/api/board") && resp.status() == 200,
         () -> seedInput.press("Enter"));
     page.waitForFunction(
-        "() => document.getElementById('active-seed-value')?.textContent === '12345'");
-    assertTrue(page.url().contains("seed=12345"), "URL should sync seed=12345: " + page.url());
-    String boardSignature12345 = getBoardTileSignature();
+        "() => document.getElementById('active-seed-value')?.textContent === 'friday night #1'");
+    assertEquals(
+        "friday night #1",
+        page.evaluate("() => new URLSearchParams(window.location.search).get('seed')"));
+    String namedSignature = getBoardTileSignature();
 
-    // 2. Generate a different board with another seed, then reproduce seed 12345 via button click
-    seedInput.fill("98765");
-    page.waitForResponse(
-        resp ->
-            resp.url().contains("/api/board")
-                && resp.url().contains("seed=98765")
-                && resp.status() == 200,
-        () -> page.locator("#shuffle-btn").click());
-    page.waitForFunction(
-        "() => document.getElementById('active-seed-value')?.textContent === '98765'");
-    assertNotEquals(boardSignature12345, getBoardTileSignature());
-
+    // 2. Generate a numeric board, then reproduce the exact named board via button click
     seedInput.fill("12345");
     page.waitForResponse(
         resp ->
@@ -620,12 +608,20 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         () -> page.locator("#shuffle-btn").click());
     page.waitForFunction(
         "() => document.getElementById('active-seed-value')?.textContent === '12345'");
-    assertEquals(
-        boardSignature12345,
-        getBoardTileSignature(),
-        "Re-entering the same seed should reproduce the exact board layout");
+    assertNotEquals(namedSignature, getBoardTileSignature());
 
-    // 3. Invalid seed shows inline error and sends ZERO /api/board requests
+    seedInput.fill("  friday night #1  ");
+    page.waitForResponse(
+        resp -> resp.url().contains("/api/board") && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "() => document.getElementById('active-seed-value')?.textContent === 'friday night #1'");
+    assertEquals(
+        namedSignature,
+        getBoardTileSignature(),
+        "Re-entering the same named seed should reproduce the exact board layout");
+
+    // 3. Over-length seed (> 128 chars) shows inline error and sends ZERO /api/board requests
     List<String> invalidRequests = new ArrayList<>();
     page.onRequest(
         req -> {
@@ -633,15 +629,15 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
             invalidRequests.add(req.url());
           }
         });
-    seedInput.fill("not-a-seed");
+    seedInput.fill("x".repeat(129));
     page.locator("#shuffle-btn").click();
     page.waitForTimeout(120);
     assertTrue(
         invalidRequests.isEmpty(),
-        () -> "Invalid seed must not trigger /api/board requests: " + invalidRequests);
+        () -> "Over-length seed must not trigger /api/board requests: " + invalidRequests);
     assertTrue(seedError.isVisible());
     assertEquals("true", seedInput.getAttribute("aria-invalid"));
-    assertEquals("12345", activeSeedValue.textContent());
+    assertEquals("friday night #1", activeSeedValue.textContent());
 
     // 4. Clearing seed input via X button clears error and returns to random generation
     seedClearBtn.click();
@@ -653,21 +649,22 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         resp -> resp.url().contains("/api/board") && resp.status() == 200,
         () -> page.locator("#shuffle-btn").click());
     page.waitForFunction(
-        "() => document.getElementById('active-seed-value')?.textContent !== '12345'");
-    assertNotEquals("12345", activeSeedValue.textContent());
+        "() => document.getElementById('active-seed-value')?.textContent !== 'friday night #1'");
+    assertNotEquals("friday night #1", activeSeedValue.textContent());
   }
 
   @Test
-  void urlQueryParamsLoadSharedScenarioAndSeedOnPageLoad() {
-    page.navigate(baseUrl() + "/?scenario=catan-5-6&seed=777");
+  void urlQueryParamsLoadSharedScenarioAndNamedSeedOnPageLoad() {
+    page.navigate(baseUrl() + "/?scenario=catan-5-6&seed=game%20night");
     waitForBoardReady();
 
     assertEquals("catan-5-6", page.locator("#scenario-select").inputValue());
     assertEquals("", page.locator("#seed-input").inputValue());
-    assertEquals("777", page.locator("#active-seed-value").textContent());
+    assertEquals("game night", page.locator("#active-seed-value").textContent());
 
     String statusText = page.locator("#status-text").textContent();
-    assertTrue(statusText.contains("Seed: 777"), "Status should reflect URL seed: " + statusText);
+    assertTrue(
+        statusText.contains("Seed: game night"), "Status should reflect URL seed: " + statusText);
     assertTrue(
         statusText.contains("30 HexTiles, 109 paths"),
         "Status should reflect URL scenario catan-5-6: " + statusText);
@@ -680,8 +677,8 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
                 && resp.status() == 200,
         () -> page.locator("#shuffle-btn").click());
     page.waitForFunction(
-        "() => document.getElementById('active-seed-value')?.textContent !== '777'");
-    assertNotEquals("777", page.locator("#active-seed-value").textContent());
+        "() => document.getElementById('active-seed-value')?.textContent !== 'game night'");
+    assertNotEquals("game night", page.locator("#active-seed-value").textContent());
   }
 
   private String getBoardTileSignature() {

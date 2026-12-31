@@ -12,7 +12,7 @@ class BoardRecordTest {
 
   @Test
   void boardHandlesNullCollectionsAndDefensiveCopies() {
-    Board emptyBoard = new Board("pointy", "catan-3-4", 1L, 38.0, 600.0, 600.0, null, null, null, null);
+    Board emptyBoard = new Board("pointy", "catan-3-4", "1", 38.0, 600.0, 600.0, null, null, null, null);
     assertTrue(emptyBoard.hexTiles().isEmpty());
     assertTrue(emptyBoard.intersections().isEmpty());
     assertTrue(emptyBoard.harbors().isEmpty());
@@ -23,7 +23,7 @@ class BoardRecordTest {
     List<Path> mutablePaths = new ArrayList<>(List.of(inland, coastal));
 
     Board board =
-        new Board("pointy", "catan-3-4", 1L, 38.0, 600.0, 600.0, List.of(), List.of(), List.of(), mutablePaths);
+        new Board("pointy", "catan-3-4", "1", 38.0, 600.0, 600.0, List.of(), List.of(), List.of(), mutablePaths);
     mutablePaths.clear();
 
     assertEquals(2, board.paths().size());

@@ -40,10 +40,12 @@ export function clearSelection() {
 
 /** @returns {string|null} */
 export function getBoardHexSeed() {
-  if (state.seed != null && String(state.seed).trim() !== "") {
-    return String(state.seed);
+  if (state.boardData?.seed != null && String(state.boardData.seed).trim() !== "") {
+    return String(state.boardData.seed);
   }
-  return state.boardData?.seed != null ? String(state.boardData.seed) : null;
+  return state.seed != null && String(state.seed).trim() !== ""
+    ? String(state.seed)
+    : null;
 }
 
 /** @returns {HexTile[]} */
