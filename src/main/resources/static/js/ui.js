@@ -2,6 +2,7 @@ import {
   state,
   clearSelection,
   computeBoardDiff,
+  restoreTerrainsFromSnapshot,
   restoreBoardFromSnapshot,
   rebuildLookupMaps,
   getBoardHexSeed,
@@ -72,6 +73,9 @@ export const dom = {
   modifyActions: document.getElementById("modify-actions"),
   resetBoardBtn: /** @type {HTMLButtonElement|null} */ (
     document.getElementById("reset-board-btn")
+  ),
+  restoreTerrainBtn: /** @type {HTMLButtonElement|null} */ (
+    document.getElementById("restore-terrain-btn")
   ),
   modifyBoardHint: document.getElementById("modify-board-hint"),
   modifyTerrainSection: /** @type {HTMLDetailsElement|null} */ (
@@ -207,6 +211,10 @@ export function updateModifiedIndicator() {
   }
   if (dom.resetBoardBtn) {
     dom.resetBoardBtn.disabled = !state.isModified;
+  }
+  if (dom.restoreTerrainBtn) {
+    dom.restoreTerrainBtn.hidden = !diff.hasTerrainChanges;
+    dom.restoreTerrainBtn.disabled = !diff.hasTerrainChanges;
   }
   updateStatusText();
   return diff;
@@ -711,6 +719,32 @@ export function handleDocumentKeydown(event) {
 }
 
 /**
+ * Refreshes `#selected-tile-info`, palette visibility, and active palette
+ * buttons for whichever entity is currently selected in `state`.
+ */
+function refreshCurrentSelection() {
+  const activeHexTile = getSelectedHexTile();
+  const activeIntersection = getSelectedIntersection();
+  const activePath =
+    state.selectedPathId !== null
+      ? state.pathMap.get(state.selectedPathId) || null
+      : null;
+  const activeHarbor = getSelectedHarbor();
+
+  if (!activeHexTile) state.selectedHexTileId = null;
+  if (!activeIntersection) state.selectedIntersectionId = null;
+  if (!activePath) state.selectedPathId = null;
+  if (!activeHarbor) state.selectedHarborId = null;
+
+  updateSelection({
+    hexTile: activeHexTile,
+    intersection: activeIntersection,
+    path: activePath,
+    harbor: activeHarbor,
+  });
+}
+
+/**
  * Reverts all manual terrain, token, and harbor edits back to the original
  * unmodified baseline snapshot while preserving current layout and orientation.
  */
@@ -731,25 +765,22 @@ export function handleResetBoardClick() {
     }
   }
 
-  const activeHexTile = getSelectedHexTile();
-  const activeIntersection = getSelectedIntersection();
-  const activePath =
-    state.selectedPathId !== null
-      ? state.pathMap.get(state.selectedPathId) || null
-      : null;
-  const activeHarbor = getSelectedHarbor();
+  refreshCurrentSelection();
+  updateModifiedIndicator();
+  renderCanvas(dom.canvas, dom.ctx);
+}
 
-  if (!activeHexTile) state.selectedHexTileId = null;
-  if (!activeIntersection) state.selectedIntersectionId = null;
-  if (!activePath) state.selectedPathId = null;
-  if (!activeHarbor) state.selectedHarborId = null;
+/**
+ * Reverts only manual hex terrain edits back to the original unmodified
+ * baseline snapshot while keeping harbor and token edits intact.
+ */
+export function handleRestoreTerrainClick() {
+  if (!state.boardData || !state.baselineSnapshot) return;
+  const diff = computeBoardDiff(state.baselineSnapshot, state.boardData);
+  if (!diff.hasTerrainChanges) return;
 
-  updateSelection({
-    hexTile: activeHexTile,
-    intersection: activeIntersection,
-    path: activePath,
-    harbor: activeHarbor,
-  });
+  restoreTerrainsFromSnapshot(state.boardData, state.baselineSnapshot);
+  refreshCurrentSelection();
   updateModifiedIndicator();
   renderCanvas(dom.canvas, dom.ctx);
 }
