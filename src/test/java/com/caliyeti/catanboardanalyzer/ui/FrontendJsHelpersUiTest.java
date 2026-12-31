@@ -601,6 +601,86 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
   }
 
   @Test
+  void restoreTokensFromSnapshotRevertsOnlyTokensAndKeepsNonTokenTerrainsNull() {
+    openApp();
+
+    Map<String, Object> result =
+        evalMap(
+            "async () => {"
+                + " const { captureBoardSnapshot, restoreTokensFromSnapshot, computeBoardDiff } ="
+                + "   await import('/js/board-state.js');"
+                + " const board = {"
+                + "   scenario: 'catan-3-4',"
+                + "   seed: '91',"
+                + "   orientation: 'pointy',"
+                + "   hexRadius: 42,"
+                + "   hexTiles: ["
+                + "     { id: 1, terrain: 'FOREST', numberToken: 6, centerX: 100, centerY: 120 },"
+                + "     { id: 2, terrain: 'HILLS', numberToken: 8, centerX: 200, centerY: 120 },"
+                + "     { id: 3, terrain: 'DESERT', numberToken: null, centerX: 300, centerY: 120 },"
+                + "     { id: 4, terrain: 'PASTURE', numberToken: 5, centerX: 400, centerY: 120 }"
+                + "   ],"
+                + "   paths: ["
+                + "     { id: 10, type: 'COASTAL', startIntersectionId: 1, endIntersectionId: 2, harbor: null }"
+                + "   ],"
+                + "   harbors: [{ id: 1, edgeId: 10, type: 'WOOD', intersectionIds: [1, 2] }]"
+                + " };"
+                + " board.paths[0].harbor = board.harbors[0];"
+                + " const baseline = captureBoardSnapshot(board);"
+                + " board.hexTiles[1].terrain = 'DESERT';"
+                + " board.hexTiles[1].numberToken = null;"
+                + " const desertOnlyDiff = computeBoardDiff(baseline, board);"
+                + " board.hexTiles[0].terrain = 'MOUNTAINS';"
+                + " board.hexTiles[0].numberToken = 9;"
+                + " board.hexTiles[2].terrain = 'FIELDS';"
+                + " board.hexTiles[2].numberToken = 10;"
+                + " board.hexTiles[3].numberToken = null;"
+                + " board.harbors[0].type = 'ORE';"
+                + " board.orientation = 'flat';"
+                + " board.hexTiles[0].centerX = 666;"
+                + " restoreTokensFromSnapshot(board, baseline);"
+                + " const diff = computeBoardDiff(baseline, board);"
+                + " return {"
+                + "   desertOnlyHasTerrain: desertOnlyDiff.hasTerrainChanges,"
+                + "   desertOnlyHasToken: desertOnlyDiff.hasTokenChanges,"
+                + "   hasTerrainChanges: diff.hasTerrainChanges,"
+                + "   hasTokenChanges: diff.hasTokenChanges,"
+                + "   hasHarborChanges: diff.hasHarborChanges,"
+                + "   isModified: diff.isModified,"
+                + "   t1Terrain: board.hexTiles[0].terrain,"
+                + "   t1Token: board.hexTiles[0].numberToken,"
+                + "   t2Terrain: board.hexTiles[1].terrain,"
+                + "   t2Token: board.hexTiles[1].numberToken,"
+                + "   t3Terrain: board.hexTiles[2].terrain,"
+                + "   t3Token: board.hexTiles[2].numberToken,"
+                + "   t4Terrain: board.hexTiles[3].terrain,"
+                + "   t4Token: board.hexTiles[3].numberToken,"
+                + "   harborType: board.harbors[0].type,"
+                + "   orientation: board.orientation,"
+                + "   centerX: board.hexTiles[0].centerX"
+                + " };"
+                + "}");
+
+    assertEquals(Boolean.TRUE, result.get("desertOnlyHasTerrain"));
+    assertEquals(Boolean.FALSE, result.get("desertOnlyHasToken"));
+    assertEquals(Boolean.TRUE, result.get("hasTerrainChanges"));
+    assertEquals(Boolean.FALSE, result.get("hasTokenChanges"));
+    assertEquals(Boolean.TRUE, result.get("hasHarborChanges"));
+    assertEquals(Boolean.TRUE, result.get("isModified"));
+    assertEquals("MOUNTAINS", result.get("t1Terrain"));
+    assertEquals(6, requireNumber(result, "t1Token").intValue());
+    assertEquals("DESERT", result.get("t2Terrain"));
+    assertNull(result.get("t2Token"));
+    assertEquals("FIELDS", result.get("t3Terrain"));
+    assertNull(result.get("t3Token"));
+    assertEquals("PASTURE", result.get("t4Terrain"));
+    assertEquals(5, requireNumber(result, "t4Token").intValue());
+    assertEquals("ORE", result.get("harborType"));
+    assertEquals("flat", result.get("orientation"));
+    assertEquals(666, requireNumber(result, "centerX").intValue());
+  }
+
+  @Test
   void cssThemeTokensLoadFromColorsCssWithoutMissingVariables() {
     List<String> consoleWarnings = new ArrayList<>();
     page.onConsoleMessage(
