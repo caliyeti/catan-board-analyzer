@@ -11,6 +11,7 @@ import {
   handleResetBoardClick,
   handleRestoreTerrainClick,
   handleRestoreTokensClick,
+  handleRestoreHarborsClick,
   handleMenuToggleClick,
   handleTerrainButtonClick,
   handleTokenButtonClick,
@@ -115,6 +116,7 @@ export function initApp() {
   dom.resetBoardBtn?.addEventListener("click", handleResetBoardClick);
   dom.restoreTerrainBtn?.addEventListener("click", handleRestoreTerrainClick);
   dom.restoreTokensBtn?.addEventListener("click", handleRestoreTokensClick);
+  dom.restoreHarborsBtn?.addEventListener("click", handleRestoreHarborsClick);
   dom.shuffleBtn?.addEventListener("click", handleShuffleClick);
   document.addEventListener("click", handleDocumentClick);
   document.addEventListener("keydown", handleDocumentKeydown);

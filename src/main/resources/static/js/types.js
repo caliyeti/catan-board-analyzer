@@ -259,6 +259,7 @@
  * @property {HTMLButtonElement|null} resetBoardBtn
  * @property {HTMLButtonElement|null} restoreTerrainBtn
  * @property {HTMLButtonElement|null} restoreTokensBtn
+ * @property {HTMLButtonElement|null} restoreHarborsBtn
  * @property {HTMLElement|null} modifyBoardHint
  * @property {HTMLDetailsElement|null} modifyTerrainSection
  * @property {HTMLDetailsElement|null} modifyTokenSection
