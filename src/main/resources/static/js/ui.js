@@ -2,6 +2,8 @@ import {
   state,
   clearSelection,
   computeBoardDiff,
+  restoreBoardFromSnapshot,
+  rebuildLookupMaps,
   getBoardHexSeed,
   getBoardHexTiles,
   getBoardPaths,
@@ -11,6 +13,7 @@ import {
   getSelectedHexTile,
   getSelectedPath,
   getSelectedHarbor,
+  getSelectedIntersection,
 } from "./board-state.js";
 import {
   findClickedHarbor,
@@ -66,6 +69,10 @@ export const dom = {
     document.getElementById("modify-board-section")
   ),
   modifiedBadge: document.getElementById("modified-badge"),
+  modifyActions: document.getElementById("modify-actions"),
+  resetBoardBtn: /** @type {HTMLButtonElement|null} */ (
+    document.getElementById("reset-board-btn")
+  ),
   modifyBoardHint: document.getElementById("modify-board-hint"),
   modifyTerrainSection: /** @type {HTMLDetailsElement|null} */ (
     document.getElementById("modify-terrain-section")
@@ -194,6 +201,12 @@ export function updateModifiedIndicator() {
 
   if (dom.modifiedBadge) {
     dom.modifiedBadge.hidden = !state.isModified;
+  }
+  if (dom.modifyActions) {
+    dom.modifyActions.hidden = !state.isModified;
+  }
+  if (dom.resetBoardBtn) {
+    dom.resetBoardBtn.disabled = !state.isModified;
   }
   updateStatusText();
   return diff;
@@ -695,6 +708,50 @@ export function handleDocumentKeydown(event) {
     setSidebarOpen(false);
     dom.menuToggle?.focus();
   }
+}
+
+/**
+ * Reverts all manual terrain, token, and harbor edits back to the original
+ * unmodified baseline snapshot while preserving current layout and orientation.
+ */
+export function handleResetBoardClick() {
+  if (!state.boardData || !state.baselineSnapshot || !state.isModified) return;
+
+  const prevSelectedHarborEdgeId = getSelectedHarbor()?.edgeId ?? null;
+  restoreBoardFromSnapshot(state.boardData, state.baselineSnapshot);
+  rebuildLookupMaps();
+
+  if (prevSelectedHarborEdgeId !== null) {
+    const restoredPath = state.pathMap.get(prevSelectedHarborEdgeId) || null;
+    clearSelection();
+    if (restoredPath?.harbor) {
+      state.selectedHarborId = restoredPath.harbor.id;
+    } else if (restoredPath) {
+      state.selectedPathId = restoredPath.id;
+    }
+  }
+
+  const activeHexTile = getSelectedHexTile();
+  const activeIntersection = getSelectedIntersection();
+  const activePath =
+    state.selectedPathId !== null
+      ? state.pathMap.get(state.selectedPathId) || null
+      : null;
+  const activeHarbor = getSelectedHarbor();
+
+  if (!activeHexTile) state.selectedHexTileId = null;
+  if (!activeIntersection) state.selectedIntersectionId = null;
+  if (!activePath) state.selectedPathId = null;
+  if (!activeHarbor) state.selectedHarborId = null;
+
+  updateSelection({
+    hexTile: activeHexTile,
+    intersection: activeIntersection,
+    path: activePath,
+    harbor: activeHarbor,
+  });
+  updateModifiedIndicator();
+  renderCanvas(dom.canvas, dom.ctx);
 }
 
 /**

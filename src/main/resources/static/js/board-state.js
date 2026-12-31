@@ -177,6 +177,82 @@ export function applyBoardOverrides(targetBoardData, overrides) {
 }
 
 /**
+ * Restores all hex tile terrains on `targetBoardData` from `baseline` without
+ * modifying pixel coordinates, orientation, or canvas dimensions.
+ *
+ * @param {BoardData} targetBoardData
+ * @param {BoardSnapshot|null|undefined} baseline
+ */
+export function restoreTerrainsFromSnapshot(targetBoardData, baseline) {
+  if (!targetBoardData || !baseline) return;
+  for (const tile of targetBoardData.hexTiles || []) {
+    if (baseline.terrains.has(tile.id)) {
+      tile.terrain = baseline.terrains.get(tile.id);
+    }
+  }
+}
+
+/**
+ * Restores all hex tile number tokens on `targetBoardData` from `baseline`
+ * without modifying pixel coordinates, orientation, or canvas dimensions.
+ *
+ * @param {BoardData} targetBoardData
+ * @param {BoardSnapshot|null|undefined} baseline
+ */
+export function restoreTokensFromSnapshot(targetBoardData, baseline) {
+  if (!targetBoardData || !baseline) return;
+  for (const tile of targetBoardData.hexTiles || []) {
+    if (baseline.tokens.has(tile.id)) {
+      tile.numberToken = baseline.tokens.get(tile.id);
+    }
+  }
+}
+
+/**
+ * Restores all coastal harbors and `path.harbor` links on `targetBoardData`
+ * from `baseline` while preserving current pixel coordinates and orientation.
+ *
+ * @param {BoardData} targetBoardData
+ * @param {BoardSnapshot|null|undefined} baseline
+ */
+export function restoreHarborsFromSnapshot(targetBoardData, baseline) {
+  if (!targetBoardData || !baseline) return;
+  const restoredHarbors = [];
+  let nextHarborId = 1;
+
+  for (const path of targetBoardData.paths || []) {
+    path.harbor = null;
+    if (baseline.harbors.has(path.id)) {
+      /** @type {Harbor} */
+      const harbor = {
+        id: nextHarborId++,
+        edgeId: path.id,
+        type: baseline.harbors.get(path.id),
+        intersectionIds: [path.startIntersectionId, path.endIntersectionId],
+      };
+      path.harbor = harbor;
+      restoredHarbors.push(harbor);
+    }
+  }
+  targetBoardData.harbors = restoredHarbors;
+}
+
+/**
+ * Restores all terrains, number tokens, and harbors on `targetBoardData` back
+ * to the unmodified `baseline` snapshot while preserving the current viewport
+ * layout, pixel coordinates, and orientation.
+ *
+ * @param {BoardData} targetBoardData
+ * @param {BoardSnapshot|null|undefined} baseline
+ */
+export function restoreBoardFromSnapshot(targetBoardData, baseline) {
+  if (!targetBoardData || !baseline) return;
+  restoreTerrainsFromSnapshot(targetBoardData, baseline);
+  restoreTokensFromSnapshot(targetBoardData, baseline);
+  restoreHarborsFromSnapshot(targetBoardData, baseline);
+}
+
+/**
  * Compares the current board against an unmodified {@link BoardSnapshot} across
  * terrains, number tokens, and harbors (matched by coastal `edgeId`).
  *
