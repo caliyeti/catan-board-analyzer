@@ -572,6 +572,129 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertFalse(hasPointyTopAlignment(), "Restoring Best Fit in portrait should render flat-top");
   }
 
+  @Test
+  void seedInputReproducesBoardValidatesErrorsAndClearsToRandom() {
+    openApp();
+
+    Locator seedInput = page.locator("#seed-input");
+    Locator seedClearBtn = page.locator("#seed-clear-btn");
+    Locator seedError = page.locator("#seed-error");
+    Locator activeSeedValue = page.locator("#active-seed-value");
+
+    assertEquals("", seedInput.inputValue());
+    assertFalse(seedClearBtn.isVisible());
+    assertFalse(seedError.isVisible());
+
+    // 1. Enter explicit seed and submit via Enter key
+    seedInput.fill("12345");
+    assertTrue(seedClearBtn.isVisible());
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("seed=12345")
+                && resp.status() == 200,
+        () -> seedInput.press("Enter"));
+    page.waitForFunction(
+        "() => document.getElementById('active-seed-value')?.textContent === '12345'");
+    assertTrue(page.url().contains("seed=12345"), "URL should sync seed=12345: " + page.url());
+    String boardSignature12345 = getBoardTileSignature();
+
+    // 2. Generate a different board with another seed, then reproduce seed 12345 via button click
+    seedInput.fill("98765");
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("seed=98765")
+                && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "() => document.getElementById('active-seed-value')?.textContent === '98765'");
+    assertNotEquals(boardSignature12345, getBoardTileSignature());
+
+    seedInput.fill("12345");
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("seed=12345")
+                && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "() => document.getElementById('active-seed-value')?.textContent === '12345'");
+    assertEquals(
+        boardSignature12345,
+        getBoardTileSignature(),
+        "Re-entering the same seed should reproduce the exact board layout");
+
+    // 3. Invalid seed shows inline error and sends ZERO /api/board requests
+    List<String> invalidRequests = new ArrayList<>();
+    page.onRequest(
+        req -> {
+          if (req.url().contains("/api/board")) {
+            invalidRequests.add(req.url());
+          }
+        });
+    seedInput.fill("not-a-seed");
+    page.locator("#shuffle-btn").click();
+    page.waitForTimeout(120);
+    assertTrue(
+        invalidRequests.isEmpty(),
+        () -> "Invalid seed must not trigger /api/board requests: " + invalidRequests);
+    assertTrue(seedError.isVisible());
+    assertEquals("true", seedInput.getAttribute("aria-invalid"));
+    assertEquals("12345", activeSeedValue.textContent());
+
+    // 4. Clearing seed input via X button clears error and returns to random generation
+    seedClearBtn.click();
+    assertEquals("", seedInput.inputValue());
+    assertFalse(seedClearBtn.isVisible());
+    assertFalse(seedError.isVisible());
+
+    page.waitForResponse(
+        resp -> resp.url().contains("/api/board") && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "() => document.getElementById('active-seed-value')?.textContent !== '12345'");
+    assertNotEquals("12345", activeSeedValue.textContent());
+  }
+
+  @Test
+  void urlQueryParamsLoadSharedScenarioAndSeedOnPageLoad() {
+    page.navigate(baseUrl() + "/?scenario=catan-5-6&seed=777");
+    waitForBoardReady();
+
+    assertEquals("catan-5-6", page.locator("#scenario-select").inputValue());
+    assertEquals("", page.locator("#seed-input").inputValue());
+    assertEquals("777", page.locator("#active-seed-value").textContent());
+
+    String statusText = page.locator("#status-text").textContent();
+    assertTrue(statusText.contains("Seed: 777"), "Status should reflect URL seed: " + statusText);
+    assertTrue(
+        statusText.contains("30 HexTiles, 109 paths"),
+        "Status should reflect URL scenario catan-5-6: " + statusText);
+
+    // Clicking Generate New Board with blank seed input generates a fresh random catan-5-6 board
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("scenario=catan-5-6")
+                && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "() => document.getElementById('active-seed-value')?.textContent !== '777'");
+    assertNotEquals("777", page.locator("#active-seed-value").textContent());
+  }
+
+  private String getBoardTileSignature() {
+    return (String)
+        page.evaluate(
+            "async () => {"
+                + " const { getBoardHexTiles } = await import('/js/board-state.js');"
+                + " return getBoardHexTiles()"
+                + "   .map((t) => `${t.id}:${t.terrain}:${t.numberToken ?? 'none'}`)"
+                + "   .join('|');"
+                + "}");
+  }
+
   private void clickPoint(Map<String, Object> target) {
     page.mouse()
         .click(

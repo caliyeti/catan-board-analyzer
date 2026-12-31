@@ -414,6 +414,15 @@ If you have **Node.js** installed locally, you can check all ES modules under `s
   for f in src/main/resources/static/js/*.js; do node --check "$f" || exit 1; done
   ```
   *(On Windows PowerShell: `Get-ChildItem src/main/resources/static/js/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }`)*
+* **Full Clean Pre-PR One-Liner *(JS Syntax + Clean Build + All Tests + All Reports + Build Profile + Docker Build)*:** Stop any local server on port `8080` and ensure Docker Desktop / Docker Engine is running, then run a fresh end-to-end verification that populates every card on `build/reports/index.html` (Backend Tests, Frontend UI Tests, OpenAPI, Javadoc, JSDoc, TODO, and the latest Gradle Build Profile) and verifies the production Docker image build:
+  * **macOS / Linux / Git Bash:**
+    ```bash
+    (for f in src/main/resources/static/js/*.js; do node --check "$f" || exit 1; done) && ./gradlew clean bootJar uiTest allReports --profile && ./gradlew allReports && docker build -t catan-board-analyzer:local .
+    ```
+  * **Windows (PowerShell):**
+    ```powershell
+    Get-ChildItem src/main/resources/static/js/*.js | ForEach-Object { node --check $_.FullName; if ($LASTEXITCODE -ne 0) { throw "JS syntax error in $($_.Name)" } }; .\gradlew.bat clean bootJar uiTest allReports --profile; if ($LASTEXITCODE -eq 0) { .\gradlew.bat allReports }; if ($LASTEXITCODE -eq 0) { docker build -t catan-board-analyzer:local . }
+    ```
 
 ### GitHub Actions CI/CD (`.github/workflows/deploy.yml`)
 

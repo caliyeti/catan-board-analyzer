@@ -181,6 +181,13 @@
  */
 
 /**
+ * @typedef {Object} SeedParseResult
+ * @property {boolean} valid
+ * @property {string|null} seed
+ * @property {string|null} error
+ */
+
+/**
  * @typedef {Object} DomElements
  * @property {HTMLElement|null} menuToggle
  * @property {HTMLElement|null} sidebar
@@ -189,6 +196,11 @@
  * @property {CanvasRenderingContext2D|null|undefined} ctx
  * @property {HTMLSelectElement|null} orientationSelect
  * @property {HTMLSelectElement|null} scenarioSelect
+ * @property {HTMLInputElement|null} seedInput
+ * @property {HTMLButtonElement|null} seedClearBtn
+ * @property {HTMLElement|null} seedError
+ * @property {HTMLElement|null} activeSeedValue
+ * @property {HTMLButtonElement|null} copySeedBtn
  * @property {HTMLButtonElement|null} shuffleBtn
  * @property {HTMLElement|null} selectedHexTileInfo
  * @property {HTMLElement|null} statusText
@@ -205,7 +217,7 @@
  * @property {Map<number, Path>} pathMap
  * @property {Map<number, Harbor>} harborMap
  * @property {string|null} activeScenario
- * @property {number} seed
+ * @property {string} seed
  * @property {ViewportSize} cssSize
  * @property {number|null} selectedHexTileId
  * @property {number|null} selectedIntersectionId
