@@ -488,3 +488,102 @@ canvas {
   grid-column: span 2;
   font-weight: 600;
 }
+
+/* Collapsible, context-aware "Modify Board" section */
+.modify-board-section {
+  margin-top: 12px;
+  border-radius: 8px;
+  background-color: var(--ui-bg-header);
+  border: 1px solid var(--ui-border-subtle);
+  overflow: hidden;
+}
+
+.modify-board-summary,
+.modify-subsection-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+  cursor: pointer;
+  user-select: none;
+  font-weight: 600;
+}
+
+.modify-board-summary::-webkit-details-marker,
+.modify-subsection-summary::-webkit-details-marker {
+  display: none;
+}
+
+.modify-board-summary {
+  padding: 10px 12px;
+  font-size: 0.95rem;
+  color: var(--ui-text-heading);
+}
+
+.modify-board-summary:hover,
+.modify-subsection-summary:hover {
+  background-color: var(--ui-bg-menu-btn-hover);
+}
+
+.modify-board-summary:focus-visible,
+.modify-subsection-summary:focus-visible {
+  outline: 2px solid var(--ui-border-accent);
+  outline-offset: -2px;
+}
+
+.modify-board-summary::after,
+.modify-subsection-summary::after {
+  content: "▸";
+  font-size: 0.85rem;
+  color: var(--ui-text-hint);
+  transition: transform 0.15s ease;
+}
+
+.modify-board-section[open] > .modify-board-summary::after,
+.modify-subsection[open] > .modify-subsection-summary::after {
+  transform: rotate(90deg);
+}
+
+.modify-board-content {
+  padding: 0 10px 10px;
+  border-top: 1px solid var(--ui-border-subtle);
+}
+
+.modify-board-hint {
+  margin-top: 8px;
+}
+
+.modify-board-hint[hidden],
+.modify-subsection[hidden] {
+  display: none;
+}
+
+.modify-subsection {
+  margin-top: 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ui-border-subtle);
+  background-color: var(--ui-bg-sidebar);
+  padding: 6px 8px;
+}
+
+.modify-subsection-summary {
+  padding: 4px 2px;
+  font-size: 0.85rem;
+  color: var(--ui-text-light);
+}
+
+.modify-subsection[open] > .modify-subsection-summary {
+  margin-bottom: 6px;
+}
+
+.harbor-btn:disabled {
+  opacity: 0.45;
+  color: var(--ui-text-muted);
+  text-decoration: line-through;
+  cursor: not-allowed;
+  border-color: transparent;
+}
+
+.harbor-btn:disabled:hover {
+  background: var(--ui-bg-control);
+}

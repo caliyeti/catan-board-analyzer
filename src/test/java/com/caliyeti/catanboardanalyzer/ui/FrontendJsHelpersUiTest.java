@@ -329,6 +329,75 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
 
   @Test
   @SuppressWarnings("unchecked")
+  void getModifyBoardVisibilityResolvesContextAwarePalettesForEverySelectionType() {
+    openApp();
+
+    Map<String, Map<String, Object>> result =
+        (Map<String, Map<String, Object>>)
+            page.evaluate(
+                "async () => {"
+                    + " const { getModifyBoardVisibility } = await import('/js/ui.js');"
+                    + " return {"
+                    + "   none: getModifyBoardVisibility({}),"
+                    + "   forestHex: getModifyBoardVisibility({ hexTile: { id: 1, terrain: 'FOREST' } }),"
+                    + "   desertHex: getModifyBoardVisibility({ hexTile: { id: 2, terrain: 'DESERT' } }),"
+                    + "   seaHex: getModifyBoardVisibility({ hexTile: { id: 3, terrain: 'SEA' } }),"
+                    + "   harbor: getModifyBoardVisibility({ harbor: { id: 1, type: 'WOOD' } }),"
+                    + "   coastalWithHarbor: getModifyBoardVisibility({ path: { id: 1, type: 'COASTAL', harbor: { id: 1 } } }),"
+                    + "   coastalNoHarbor: getModifyBoardVisibility({ path: { id: 9999, type: 'COASTAL', harbor: null } }),"
+                    + "   inlandPath: getModifyBoardVisibility({ path: { id: 2, type: 'INLAND' } }),"
+                    + "   intersection: getModifyBoardVisibility({ intersection: { id: 1 } })"
+                    + " };"
+                    + "}");
+
+    assertEquals(Boolean.FALSE, result.get("none").get("openBoard"));
+    assertEquals(Boolean.FALSE, result.get("none").get("showTerrain"));
+    assertEquals(Boolean.FALSE, result.get("none").get("showToken"));
+    assertEquals(Boolean.FALSE, result.get("none").get("showHarbor"));
+    assertNotNull(result.get("none").get("hint"));
+
+    assertEquals(Boolean.TRUE, result.get("forestHex").get("openBoard"));
+    assertEquals(Boolean.TRUE, result.get("forestHex").get("showTerrain"));
+    assertEquals(Boolean.TRUE, result.get("forestHex").get("showToken"));
+    assertEquals(Boolean.FALSE, result.get("forestHex").get("showHarbor"));
+
+    assertEquals(Boolean.TRUE, result.get("desertHex").get("openBoard"));
+    assertEquals(Boolean.TRUE, result.get("desertHex").get("showTerrain"));
+    assertEquals(Boolean.FALSE, result.get("desertHex").get("showToken"));
+    assertEquals(Boolean.FALSE, result.get("desertHex").get("showHarbor"));
+
+    assertEquals(Boolean.TRUE, result.get("seaHex").get("openBoard"));
+    assertEquals(Boolean.TRUE, result.get("seaHex").get("showTerrain"));
+    assertEquals(Boolean.FALSE, result.get("seaHex").get("showToken"));
+    assertEquals(Boolean.FALSE, result.get("seaHex").get("showHarbor"));
+
+    for (String modifyHarborKey : List.of("harbor", "coastalWithHarbor")) {
+      assertEquals(Boolean.TRUE, result.get(modifyHarborKey).get("openBoard"));
+      assertEquals(Boolean.FALSE, result.get(modifyHarborKey).get("showTerrain"));
+      assertEquals(Boolean.FALSE, result.get(modifyHarborKey).get("showToken"));
+      assertEquals(Boolean.TRUE, result.get(modifyHarborKey).get("showHarbor"));
+      assertEquals("Modify Harbor", result.get(modifyHarborKey).get("harborTitle"));
+      assertEquals(Boolean.TRUE, result.get(modifyHarborKey).get("canRemoveHarbor"));
+    }
+
+    assertEquals(Boolean.TRUE, result.get("coastalNoHarbor").get("openBoard"));
+    assertEquals(Boolean.FALSE, result.get("coastalNoHarbor").get("showTerrain"));
+    assertEquals(Boolean.FALSE, result.get("coastalNoHarbor").get("showToken"));
+    assertEquals(Boolean.TRUE, result.get("coastalNoHarbor").get("showHarbor"));
+    assertEquals("Add Harbor", result.get("coastalNoHarbor").get("harborTitle"));
+    assertEquals(Boolean.FALSE, result.get("coastalNoHarbor").get("canRemoveHarbor"));
+
+    for (String viewOnlyKey : List.of("inlandPath", "intersection")) {
+      assertEquals(Boolean.FALSE, result.get(viewOnlyKey).get("openBoard"));
+      assertEquals(Boolean.FALSE, result.get(viewOnlyKey).get("showTerrain"));
+      assertEquals(Boolean.FALSE, result.get(viewOnlyKey).get("showToken"));
+      assertEquals(Boolean.FALSE, result.get(viewOnlyKey).get("showHarbor"));
+      assertNotNull(result.get(viewOnlyKey).get("hint"));
+    }
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
   void cssThemeTokensLoadFromColorsCssWithoutMissingVariables() {
     List<String> consoleWarnings = new ArrayList<>();
     page.onConsoleMessage(

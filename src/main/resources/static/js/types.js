@@ -188,6 +188,17 @@
  */
 
 /**
+ * @typedef {Object} ModifyBoardVisibility
+ * @property {boolean} openBoard
+ * @property {boolean} showTerrain
+ * @property {boolean} showToken
+ * @property {boolean} showHarbor
+ * @property {string} harborTitle
+ * @property {boolean} canRemoveHarbor
+ * @property {string|null} hint
+ */
+
+/**
  * @typedef {Object} DomElements
  * @property {HTMLElement|null} menuToggle
  * @property {HTMLElement|null} sidebar
@@ -204,6 +215,13 @@
  * @property {HTMLButtonElement|null} shuffleBtn
  * @property {HTMLElement|null} selectedHexTileInfo
  * @property {HTMLElement|null} statusText
+ * @property {HTMLDetailsElement|null} modifyBoardSection
+ * @property {HTMLElement|null} modifyBoardHint
+ * @property {HTMLDetailsElement|null} modifyTerrainSection
+ * @property {HTMLDetailsElement|null} modifyTokenSection
+ * @property {HTMLDetailsElement|null} modifyHarborSection
+ * @property {HTMLElement|null} modifyHarborSummary
+ * @property {HTMLButtonElement|null} removeHarborBtn
  * @property {NodeListOf<HTMLButtonElement>} terrainButtons
  * @property {NodeListOf<HTMLButtonElement>} tokenButtons
  * @property {NodeListOf<HTMLButtonElement>} harborButtons

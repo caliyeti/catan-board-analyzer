@@ -58,6 +58,25 @@ export const dom = {
   selectedHexTileInfo: document.getElementById("selected-tile-info"),
   statusText: document.getElementById("status-text"),
 
+  // Collapsible Modify Board Sections
+  modifyBoardSection: /** @type {HTMLDetailsElement|null} */ (
+    document.getElementById("modify-board-section")
+  ),
+  modifyBoardHint: document.getElementById("modify-board-hint"),
+  modifyTerrainSection: /** @type {HTMLDetailsElement|null} */ (
+    document.getElementById("modify-terrain-section")
+  ),
+  modifyTokenSection: /** @type {HTMLDetailsElement|null} */ (
+    document.getElementById("modify-token-section")
+  ),
+  modifyHarborSection: /** @type {HTMLDetailsElement|null} */ (
+    document.getElementById("modify-harbor-section")
+  ),
+  modifyHarborSummary: document.getElementById("modify-harbor-summary"),
+  removeHarborBtn: /** @type {HTMLButtonElement|null} */ (
+    document.querySelector('.harbor-btn[data-harbor="NONE"]')
+  ),
+
   // Tool Palettes
   terrainButtons: document.querySelectorAll(".terrain-btn"),
   tokenButtons: document.querySelectorAll(".token-btn"),
@@ -239,8 +258,146 @@ export function isClearTokenValue(rawToken) {
 }
 
 /**
- * Updates `#selected-tile-info` and synchronizes active palette button highlights
- * for the currently selected board entity.
+ * Returns true if the given path currently has an attached harbor.
+ *
+ * @param {Path|null|undefined} path
+ * @returns {boolean}
+ */
+function pathHasAttachedHarbor(path) {
+  if (!path) return false;
+  if (path.harbor) return true;
+  return getBoardHarbors().some((h) => h.edgeId === path.id);
+}
+
+/**
+ * Determines which "Modify Board" subsections should be shown and expanded for
+ * the given canvas selection.
+ *
+ * @param {BoardSelection} [selection]
+ * @returns {ModifyBoardVisibility}
+ */
+export function getModifyBoardVisibility({
+  hexTile = null,
+  path = null,
+  intersection = null,
+  harbor = null,
+} = {}) {
+  if (harbor) {
+    return {
+      openBoard: true,
+      showTerrain: false,
+      showToken: false,
+      showHarbor: true,
+      harborTitle: "Modify Harbor",
+      canRemoveHarbor: true,
+      hint: null,
+    };
+  }
+
+  if (intersection) {
+    return {
+      openBoard: false,
+      showTerrain: false,
+      showToken: false,
+      showHarbor: false,
+      harborTitle: "Modify Harbor",
+      canRemoveHarbor: false,
+      hint: "Intersections are view-only. Select a Hex Tile, Harbor, or Coastal Path to edit.",
+    };
+  }
+
+  if (path) {
+    if (path.type === "COASTAL") {
+      const hasHarbor = pathHasAttachedHarbor(path);
+      return {
+        openBoard: true,
+        showTerrain: false,
+        showToken: false,
+        showHarbor: true,
+        harborTitle: hasHarbor ? "Modify Harbor" : "Add Harbor",
+        canRemoveHarbor: hasHarbor,
+        hint: null,
+      };
+    }
+    return {
+      openBoard: false,
+      showTerrain: false,
+      showToken: false,
+      showHarbor: false,
+      harborTitle: "Modify Harbor",
+      canRemoveHarbor: false,
+      hint: "Inland paths are view-only. Select a Hex Tile, Harbor, or Coastal Path to edit.",
+    };
+  }
+
+  if (hexTile) {
+    const canHaveToken =
+      hexTile.terrain !== "DESERT" && hexTile.terrain !== "SEA";
+    return {
+      openBoard: true,
+      showTerrain: true,
+      showToken: canHaveToken,
+      showHarbor: false,
+      harborTitle: "Modify Harbor",
+      canRemoveHarbor: false,
+      hint: null,
+    };
+  }
+
+  return {
+    openBoard: false,
+    showTerrain: false,
+    showToken: false,
+    showHarbor: false,
+    harborTitle: "Modify Harbor",
+    canRemoveHarbor: false,
+    hint: "Select a Hex Tile, Harbor, or Coastal Path to edit.",
+  };
+}
+
+/**
+ * Synchronizes the collapsible "Modify Board" `<details>` container and its
+ * terrain/token/harbor subsections with the active board selection.
+ *
+ * @param {BoardSelection} [selection]
+ */
+export function syncModifyBoardVisibility(selection = {}) {
+  const vis = getModifyBoardVisibility(selection);
+
+  if (dom.modifyBoardSection && vis.openBoard) {
+    dom.modifyBoardSection.open = true;
+  }
+  if (dom.modifyBoardHint) {
+    dom.modifyBoardHint.textContent = vis.hint || "";
+    dom.modifyBoardHint.hidden = !vis.hint;
+  }
+  if (dom.modifyTerrainSection) {
+    dom.modifyTerrainSection.hidden = !vis.showTerrain;
+    dom.modifyTerrainSection.open = vis.showTerrain;
+  }
+  if (dom.modifyTokenSection) {
+    dom.modifyTokenSection.hidden = !vis.showToken;
+    dom.modifyTokenSection.open = vis.showToken;
+  }
+  if (dom.modifyHarborSection) {
+    dom.modifyHarborSection.hidden = !vis.showHarbor;
+    dom.modifyHarborSection.open = vis.showHarbor;
+  }
+  if (dom.modifyHarborSummary) {
+    dom.modifyHarborSummary.textContent = vis.harborTitle;
+  }
+  if (dom.removeHarborBtn) {
+    dom.removeHarborBtn.disabled = !vis.canRemoveHarbor;
+    dom.removeHarborBtn.setAttribute(
+      "aria-disabled",
+      String(!vis.canRemoveHarbor)
+    );
+  }
+}
+
+/**
+ * Updates `#selected-tile-info`, synchronizes the collapsible "Modify Board"
+ * subsections, and highlights active palette buttons for the selected entity.
  *
  * @param {BoardSelection} [selection]
  */
@@ -251,6 +408,7 @@ export function updateSelection({
   harbor = null,
 } = {}) {
   clearAllPaletteButtons();
+  syncModifyBoardVisibility({ hexTile, path, intersection, harbor });
 
   if (harbor) {
     const harborPath = state.pathMap.get(harbor.edgeId) || null;
@@ -561,6 +719,8 @@ export function handleTokenButtonClick(event) {
  */
 export function handleHarborButtonClick(event) {
   const btn = /** @type {HTMLButtonElement} */ (event.currentTarget);
+  if (btn.disabled) return;
+
   setActiveButton(dom.harborButtons, btn);
   state.brushHarbor = btn.dataset.harbor;
 
@@ -568,9 +728,15 @@ export function handleHarborButtonClick(event) {
   const harbor = getSelectedHarbor();
   if (harbor) {
     if (state.brushHarbor === "NONE" || state.brushHarbor === "REMOVE") {
+      const coastalPath = state.pathMap.get(harbor.edgeId) || null;
       removeHarbor(harbor.id);
-      state.selectedHarborId = null;
-      updateSelection({});
+      clearSelection();
+      if (coastalPath) {
+        state.selectedPathId = coastalPath.id;
+        updateSelection({ path: coastalPath });
+      } else {
+        updateSelection({});
+      }
     } else {
       harbor.type = state.brushHarbor;
       updateSelection({ harbor });
@@ -586,9 +752,12 @@ export function handleHarborButtonClick(event) {
   }
 
   if (state.brushHarbor === "NONE" || state.brushHarbor === "REMOVE") {
-    if (path.harbor) {
-      removeHarbor(path.harbor.id);
-      state.selectedHarborId = null;
+    const attachedHarbor =
+      path.harbor || getBoardHarbors().find((h) => h.edgeId === path.id) || null;
+    if (attachedHarbor) {
+      removeHarbor(attachedHarbor.id);
+      clearSelection();
+      state.selectedPathId = path.id;
       updateSelection({ path });
       renderCanvas(dom.canvas, dom.ctx);
     }
@@ -597,6 +766,7 @@ export function handleHarborButtonClick(event) {
 
   if (path.harbor) {
     path.harbor.type = state.brushHarbor;
+    clearSelection();
     state.selectedHarborId = path.harbor.id;
   } else {
     const harbors = getBoardHarbors();
@@ -611,6 +781,7 @@ export function handleHarborButtonClick(event) {
     harbors.push(newHarbor);
     state.harborMap.set(newHarbor.id, newHarbor);
     path.harbor = newHarbor;
+    clearSelection();
     state.selectedHarborId = newHarbor.id;
   }
 
