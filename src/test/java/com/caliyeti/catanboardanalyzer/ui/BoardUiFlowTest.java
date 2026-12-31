@@ -351,6 +351,11 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
 
     // 1. Select existing harbor and change its type
     clickPoint(target);
+    Locator harborSummary = page.locator("#modify-harbor-summary");
+    Locator removeHarborBtn = page.locator(".harbor-btn[data-harbor='NONE']");
+    assertEquals("Modify Harbor", harborSummary.textContent().trim());
+    assertFalse(removeHarborBtn.isDisabled());
+
     String updatedType = "WOOD".equals(target.get("harborType")) ? "ORE" : "WOOD";
     page.locator(".harbor-btn[data-harbor='" + updatedType + "']").click();
     assertTrue(
@@ -359,21 +364,20 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
             .startsWith("Harbor #" + target.get("harborId") + " " + updatedType));
     assertEquals(List.of(updatedType), activeDatasetValues(".harbor-btn", "harbor"));
 
-    // 2. Remove the selected harbor via NONE button
-    page.locator(".harbor-btn[data-harbor='NONE']").click();
-    assertEquals(DEFAULT_INFO_PROMPT, page.locator("#selected-tile-info").textContent());
+    // 2. Removing the selected harbor keeps its COASTAL path selected, switches to "Add Harbor",
+    //    and disables the Remove button
+    removeHarborBtn.click();
     assertEquals(initialCount - 1, getCurrentHarborCount());
-
-    // 3. Click the now-vacant coastal path and attach a new WHEAT harbor
-    page.mouse()
-        .click(
-            ((Number) target.get("pathX")).doubleValue(),
-            ((Number) target.get("pathY")).doubleValue());
     assertTrue(
         page.locator("#selected-tile-info")
             .textContent()
-            .startsWith("Path #" + target.get("edgeId") + " COASTAL"));
+            .startsWith("Path #" + target.get("edgeId") + " COASTAL"),
+        "Removing a harbor should select its coastal edge");
+    assertEquals("Add Harbor", harborSummary.textContent().trim());
+    assertTrue(removeHarborBtn.isDisabled());
 
+    // 3. Adding a new WHEAT harbor onto that selected coastal path switches back to "Modify Harbor"
+    //    and re-enables Remove
     page.locator(".harbor-btn[data-harbor='WHEAT']").click();
     assertEquals(initialCount, getCurrentHarborCount());
     String recreatedInfo = page.locator("#selected-tile-info").textContent();
@@ -381,6 +385,8 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         recreatedInfo.contains("WHEAT | Path #" + target.get("edgeId")),
         "Recreated harbor info mismatch: " + recreatedInfo);
     assertEquals(List.of("WHEAT"), activeDatasetValues(".harbor-btn", "harbor"));
+    assertEquals("Modify Harbor", harborSummary.textContent().trim());
+    assertFalse(removeHarborBtn.isDisabled());
   }
 
   @Test
@@ -679,6 +685,141 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     page.waitForFunction(
         "() => document.getElementById('active-seed-value')?.textContent !== 'game night'");
     assertNotEquals("game night", page.locator("#active-seed-value").textContent());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void modifyBoardSectionIsCollapsedByDefaultAndContextAwareAcrossSelections() {
+    openApp();
+
+    Locator modifyBoard = page.locator("#modify-board-section");
+    Locator modifySummary = page.locator("#modify-board-section > summary");
+    Locator modifyHint = page.locator("#modify-board-hint");
+    Locator terrainSection = page.locator("#modify-terrain-section");
+    Locator tokenSection = page.locator("#modify-token-section");
+    Locator harborSection = page.locator("#modify-harbor-section");
+
+    // 1. Starts open showing only the prompt hint while all three edit palettes are hidden
+    assertEquals(Boolean.TRUE, modifyBoard.evaluate("el => el.open"));
+    assertTrue(modifyHint.isVisible());
+    assertEquals(
+        "Select a Hex Tile, Harbor, or Coastal Path to edit.",
+        modifyHint.textContent().trim());
+    assertEquals("Modify Terrain", terrainSection.locator("> summary").textContent().trim());
+    assertEquals("Modify Token", tokenSection.locator("> summary").textContent().trim());
+    assertEquals("Modify Harbor", harborSection.locator("> summary").textContent().trim());
+    assertFalse(terrainSection.isVisible());
+    assertFalse(tokenSection.isVisible());
+    assertFalse(harborSection.isVisible());
+
+    // 2. Clicking Modify Board collapses/hides it; clicking again expands it back
+    modifySummary.click();
+    assertEquals(Boolean.FALSE, modifyBoard.evaluate("el => el.open"));
+    assertFalse(modifyHint.isVisible());
+    modifySummary.click();
+    assertEquals(Boolean.TRUE, modifyBoard.evaluate("el => el.open"));
+    assertTrue(modifyHint.isVisible());
+    // Collapse before selecting an entity to verify selection auto-opens Modify Board
+    modifySummary.click();
+    assertEquals(Boolean.FALSE, modifyBoard.evaluate("el => el.open"));
+
+    Map<String, Object> targets =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { getBoardHexTiles, getBoardHarbors, getBoardIntersections,"
+                    + "   getBoardPaths, getPathEndpoints } = await import('/js/board-state.js');"
+                    + " const rect = document.getElementById('board').getBoundingClientRect();"
+                    + " const hex = getBoardHexTiles().find((t) => t.terrain !== 'DESERT');"
+                    + " const harbor = getBoardHarbors()[0];"
+                    + " const intersection = getBoardIntersections()[0];"
+                    + " const coastalNoHarbor = getBoardPaths().find((p) => p.type === 'COASTAL' && !p.harbor);"
+                    + " const cpEnds = getPathEndpoints(coastalNoHarbor);"
+                    + " const inlandPath = getBoardPaths().find((p) => p.type === 'INLAND');"
+                    + " const ipEnds = getPathEndpoints(inlandPath);"
+                    + " return {"
+                    + "   hex: { x: rect.left + hex.centerX, y: rect.top + hex.centerY },"
+                    + "   harbor: { x: rect.left + harbor._screenX, y: rect.top + harbor._screenY },"
+                    + "   intersection: { x: rect.left + intersection.x, y: rect.top + intersection.y },"
+                    + "   coastalNoHarbor: {"
+                    + "     x: rect.left + (cpEnds.start.x + cpEnds.end.x) / 2,"
+                    + "     y: rect.top + (cpEnds.start.y + cpEnds.end.y) / 2"
+                    + "   },"
+                    + "   inlandPath: {"
+                    + "     x: rect.left + (ipEnds.start.x + ipEnds.end.x) / 2,"
+                    + "     y: rect.top + (ipEnds.start.y + ipEnds.end.y) / 2"
+                    + "   }"
+                    + " };"
+                    + "}");
+
+    // 3. Selecting a non-DESERT HexTile opens Modify Board with Terrain & Token only
+    Map<String, Object> hex = (Map<String, Object>) targets.get("hex");
+    clickPoint(hex);
+    assertEquals(Boolean.TRUE, modifyBoard.evaluate("el => el.open"));
+    assertFalse(modifyHint.isVisible());
+    assertTrue(terrainSection.isVisible());
+    assertTrue(tokenSection.isVisible());
+    assertFalse(harborSection.isVisible());
+
+    // Changing HexTile to DESERT hides Change Token; changing back to FOREST restores it
+    page.locator(".terrain-btn[data-terrain='DESERT']").click();
+    assertTrue(terrainSection.isVisible());
+    assertFalse(tokenSection.isVisible());
+    page.locator(".terrain-btn[data-terrain='FOREST']").click();
+    assertTrue(terrainSection.isVisible());
+    assertTrue(tokenSection.isVisible());
+
+    // 4. Selecting a Harbor shows Modify Harbor with Remove enabled
+    Locator harborSummary = page.locator("#modify-harbor-summary");
+    Locator removeHarborBtn = page.locator(".harbor-btn[data-harbor='NONE']");
+    clickPoint((Map<String, Object>) targets.get("harbor"));
+    assertEquals(Boolean.TRUE, modifyBoard.evaluate("el => el.open"));
+    assertFalse(terrainSection.isVisible());
+    assertFalse(tokenSection.isVisible());
+    assertTrue(harborSection.isVisible());
+    assertEquals("Modify Harbor", harborSummary.textContent().trim());
+    assertFalse(removeHarborBtn.isDisabled());
+
+    // 5. Selecting a COASTAL Path with no harbor shows Add Harbor with Remove disabled
+    clickPoint((Map<String, Object>) targets.get("coastalNoHarbor"));
+    assertEquals(Boolean.TRUE, modifyBoard.evaluate("el => el.open"));
+    assertFalse(terrainSection.isVisible());
+    assertFalse(tokenSection.isVisible());
+    assertTrue(harborSection.isVisible());
+    assertEquals("Add Harbor", harborSummary.textContent().trim());
+    assertTrue(removeHarborBtn.isDisabled());
+
+    // 6. Selecting an Intersection hides all edit palettes and shows the view-only hint
+    clickPoint((Map<String, Object>) targets.get("intersection"));
+    assertTrue(modifyHint.isVisible());
+    assertFalse(terrainSection.isVisible());
+    assertFalse(tokenSection.isVisible());
+    assertFalse(harborSection.isVisible());
+
+    // 7. Selecting an INLAND Path hides all edit palettes and shows the view-only hint
+    Map<String, Object> inlandPath = (Map<String, Object>) targets.get("inlandPath");
+    clickPoint(inlandPath);
+    assertTrue(modifyHint.isVisible());
+    assertFalse(terrainSection.isVisible());
+    assertFalse(tokenSection.isVisible());
+    assertFalse(harborSection.isVisible());
+    clickPoint(inlandPath);
+    assertEquals(
+        "Select a Hex Tile, Harbor, or Coastal Path to edit.",
+        modifyHint.textContent().trim());
+
+    // 8. Re-select HexTile, toggle off to verify prompt returns, then click Modify Board to hide
+    clickPoint(hex);
+    assertTrue(terrainSection.isVisible());
+    assertFalse(modifyHint.isVisible());
+    clickPoint(hex);
+    assertFalse(terrainSection.isVisible());
+    assertTrue(modifyHint.isVisible());
+    assertEquals(
+        "Select a Hex Tile, Harbor, or Coastal Path to edit.",
+        modifyHint.textContent().trim());
+    modifySummary.click();
+    assertEquals(Boolean.FALSE, modifyBoard.evaluate("el => el.open"));
   }
 
   private String getBoardTileSignature() {
