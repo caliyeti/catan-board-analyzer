@@ -398,6 +398,75 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
 
   @Test
   @SuppressWarnings("unchecked")
+  void boardSnapshotDiffAndOverridePreservationTrackAndReplayEditsAccurately() {
+    openApp();
+
+    Map<String, Object> result =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { captureBoardSnapshot, captureBoardOverrides,"
+                    + "   applyBoardOverrides, computeBoardDiff } = await import('/js/board-state.js');"
+                    + " const makeBoard = () => ({"
+                    + "   scenario: 'catan-3-4',"
+                    + "   seed: '42',"
+                    + "   hexTiles: ["
+                    + "     { id: 1, terrain: 'FOREST', numberToken: 6 },"
+                    + "     { id: 2, terrain: 'DESERT', numberToken: null }"
+                    + "   ],"
+                    + "   paths: ["
+                    + "     { id: 10, type: 'COASTAL', startIntersectionId: 1, endIntersectionId: 2, harbor: null },"
+                    + "     { id: 11, type: 'COASTAL', startIntersectionId: 2, endIntersectionId: 3, harbor: null }"
+                    + "   ],"
+                    + "   harbors: [{ id: 1, edgeId: 10, type: 'WOOD', intersectionIds: [1, 2] }]"
+                    + " });"
+                    + " const board = makeBoard();"
+                    + " board.paths[0].harbor = board.harbors[0];"
+                    + " const baseline = captureBoardSnapshot(board);"
+                    + " const initialDiff = computeBoardDiff(baseline, board);"
+                    + " board.hexTiles[0].terrain = 'HILLS';"
+                    + " const terrainDiff = computeBoardDiff(baseline, board);"
+                    + " board.hexTiles[0].terrain = 'FOREST';"
+                    + " const revertedTerrainDiff = computeBoardDiff(baseline, board);"
+                    + " board.hexTiles[0].numberToken = 8;"
+                    + " const tokenDiff = computeBoardDiff(baseline, board);"
+                    + " board.harbors = [{ id: 99, edgeId: 10, type: 'WOOD', intersectionIds: [1, 2] }];"
+                    + " const sameHarborDiff = computeBoardDiff(baseline, board);"
+                    + " board.hexTiles[0].terrain = 'MOUNTAINS';"
+                    + " board.harbors.push({ id: 100, edgeId: 11, type: 'ORE', intersectionIds: [2, 3] });"
+                    + " const overrides = captureBoardOverrides(board);"
+                    + " const freshLayout = makeBoard();"
+                    + " freshLayout.paths[0].harbor = freshLayout.harbors[0];"
+                    + " applyBoardOverrides(freshLayout, overrides);"
+                    + " const replayedDiff = computeBoardDiff(baseline, freshLayout);"
+                    + " return {"
+                    + "   initialModified: initialDiff.isModified,"
+                    + "   terrainModified: terrainDiff.hasTerrainChanges,"
+                    + "   revertedModified: revertedTerrainDiff.isModified,"
+                    + "   tokenModified: tokenDiff.hasTokenChanges,"
+                    + "   sameHarborModified: sameHarborDiff.hasHarborChanges,"
+                    + "   replayedTerrain: freshLayout.hexTiles[0].terrain,"
+                    + "   replayedToken: freshLayout.hexTiles[0].numberToken,"
+                    + "   replayedHarborCount: freshLayout.harbors.length,"
+                    + "   replayedPath11Harbor: freshLayout.paths[1].harbor?.type,"
+                    + "   replayedIsModified: replayedDiff.isModified"
+                    + " };"
+                    + "}");
+
+    assertEquals(Boolean.FALSE, result.get("initialModified"));
+    assertEquals(Boolean.TRUE, result.get("terrainModified"));
+    assertEquals(Boolean.FALSE, result.get("revertedModified"));
+    assertEquals(Boolean.TRUE, result.get("tokenModified"));
+    assertEquals(Boolean.FALSE, result.get("sameHarborModified"));
+    assertEquals("MOUNTAINS", result.get("replayedTerrain"));
+    assertEquals(8, ((Number) result.get("replayedToken")).intValue());
+    assertEquals(2, ((Number) result.get("replayedHarborCount")).intValue());
+    assertEquals("ORE", result.get("replayedPath11Harbor"));
+    assertEquals(Boolean.TRUE, result.get("replayedIsModified"));
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
   void cssThemeTokensLoadFromColorsCssWithoutMissingVariables() {
     List<String> consoleWarnings = new ArrayList<>();
     page.onConsoleMessage(

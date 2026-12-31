@@ -188,6 +188,44 @@
  */
 
 /**
+ * @typedef {Object} BoardSnapshot
+ * @property {string} scenario
+ * @property {string} seed
+ * @property {Map<number, string>} terrains
+ * @property {Map<number, number|null>} tokens
+ * @property {Map<number, string>} harbors
+ */
+
+/**
+ * @typedef {Object} BoardHarborOverride
+ * @property {number} id
+ * @property {string} type
+ */
+
+/**
+ * @typedef {Object} BoardOverrides
+ * @property {Map<number, string>} terrains
+ * @property {Map<number, number|null>} tokens
+ * @property {Map<number, BoardHarborOverride>} harbors
+ */
+
+/**
+ * @typedef {Object} BoardDiffSummary
+ * @property {boolean} isModified
+ * @property {boolean} hasTerrainChanges
+ * @property {boolean} hasTokenChanges
+ * @property {boolean} hasHarborChanges
+ */
+
+/**
+ * @typedef {Object} StatusRenderMeta
+ * @property {number} width
+ * @property {number} height
+ * @property {BoardOrientation|string} orientation
+ * @property {OrientationOption|string} selectedOrientation
+ */
+
+/**
  * @typedef {Object} ModifyBoardVisibility
  * @property {boolean} openBoard
  * @property {boolean} showTerrain
@@ -216,6 +254,7 @@
  * @property {HTMLElement|null} selectedHexTileInfo
  * @property {HTMLElement|null} statusText
  * @property {HTMLDetailsElement|null} modifyBoardSection
+ * @property {HTMLElement|null} modifiedBadge
  * @property {HTMLElement|null} modifyBoardHint
  * @property {HTMLDetailsElement|null} modifyTerrainSection
  * @property {HTMLDetailsElement|null} modifyTokenSection
@@ -236,6 +275,9 @@
  * @property {Map<number, Harbor>} harborMap
  * @property {string|null} activeScenario
  * @property {string} seed
+ * @property {BoardSnapshot|null} baselineSnapshot
+ * @property {boolean} isModified
+ * @property {StatusRenderMeta|null} statusMeta
  * @property {ViewportSize} cssSize
  * @property {number|null} selectedHexTileId
  * @property {number|null} selectedIntersectionId
@@ -245,5 +287,3 @@
  * @property {string|null} brushToken
  * @property {HarborBrushValue|string|null} brushHarbor
  */
-
-export {};

@@ -32,6 +32,10 @@
   --ui-border-active: #f9e2af;
   --ui-border-info: #bfdbfe;
 
+  --ui-bg-badge-modified: rgba(249, 226, 175, 0.16);
+  --ui-text-badge-modified: var(--ui-border-active);
+  --ui-border-badge-modified: rgba(249, 226, 175, 0.45);
+
   --ui-shadow-drawer: rgba(0, 0, 0, 0.3);
 
   /* --------------------------------------------------------------------------

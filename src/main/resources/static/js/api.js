@@ -1,8 +1,9 @@
 import {
   state,
+  captureBoardSnapshot,
+  captureBoardOverrides,
+  applyBoardOverrides,
   getBoardHexSeed,
-  getBoardHexTiles,
-  getBoardPaths,
   rebuildLookupMaps,
   getSelectedHexTile,
   getSelectedIntersection,
@@ -11,7 +12,12 @@ import {
 } from "./board-state.js";
 import { calculateAutoRadius, resolveOrientation } from "./geometry.js";
 import { renderCanvas } from "./board-renderer.js";
-import { dom, updateActiveSeedDisplay, updateSelection } from "./ui.js";
+import {
+  dom,
+  updateActiveSeedDisplay,
+  updateModifiedIndicator,
+  updateSelection,
+} from "./ui.js";
 
 // ============================================================================
 // API & DATA FETCHING
@@ -61,8 +67,9 @@ export async function fetchAndRenderGrid() {
 
   if (width <= 0 || height <= 0) return;
 
-  const selectedOrientation = dom.orientationSelect.value;
-  const scenario = state.activeScenario || dom.scenarioSelect.value;
+  const selectedOrientation = dom.orientationSelect?.value || "best-fit";
+  const scenario =
+    state.activeScenario || dom.scenarioSelect?.value || "catan-3-4";
   const orientation = resolveOrientation(
     selectedOrientation,
     width,
@@ -89,19 +96,38 @@ export async function fetchAndRenderGrid() {
   });
 
   try {
-    dom.statusText.textContent = "Fetching...";
+    if (dom.statusText) {
+      dom.statusText.textContent = "Fetching...";
+    }
     const response = await fetch(`/api/board?${params.toString()}`, {
       signal: activeController.signal,
     });
 
     if (!response.ok) {
-      dom.statusText.textContent = `Error: HTTP ${response.status}`;
+      if (dom.statusText) {
+        dom.statusText.textContent = `Error: HTTP ${response.status}`;
+      }
       console.error(`Failed to fetch board: HTTP ${response.status}`);
       return;
     }
 
-    state.boardData = await response.json();
+    const freshBoard = await response.json();
+    const sameGeneratedBoard =
+      state.baselineSnapshot !== null &&
+      state.boardData !== null &&
+      state.baselineSnapshot.scenario === String(freshBoard.scenario ?? "") &&
+      state.baselineSnapshot.seed === String(freshBoard.seed ?? "");
+
+    if (sameGeneratedBoard) {
+      const overrides = captureBoardOverrides(state.boardData);
+      applyBoardOverrides(freshBoard, overrides);
+    } else {
+      state.baselineSnapshot = captureBoardSnapshot(freshBoard);
+    }
+
+    state.boardData = freshBoard;
     state.cssSize = { width, height };
+    state.statusMeta = { width, height, orientation, selectedOrientation };
     rebuildLookupMaps();
 
     const activeHexTile = getSelectedHexTile();
@@ -124,17 +150,15 @@ export async function fetchAndRenderGrid() {
     renderCanvas(dom.canvas, dom.ctx);
     const seed = getBoardHexSeed();
     const seedLabel = seed !== null ? `${seed}` : "";
-    const isBestFit =
-      selectedOrientation === "best-fit" || selectedOrientation === "auto";
-    const orientationLabel = orientation === "flat" ? "Flat-Top" : "Pointy-Top";
-    const bestFitSuffix = isBestFit ? ` | Best Fit (${orientationLabel})` : "";
 
     updateActiveSeedDisplay(seedLabel);
     syncUrlParams(scenario, seedLabel);
-    dom.statusText.textContent = `Seed: ${seedLabel} | ${getBoardHexTiles().length} HexTiles, ${getBoardPaths().length} paths (${width}×${height}px)${bestFitSuffix}`;
+    updateModifiedIndicator();
   } catch (err) {
     if (err.name !== "AbortError") {
-      dom.statusText.textContent = `Error: ${err.message}`;
+      if (dom.statusText) {
+        dom.statusText.textContent = `Error: ${err.message}`;
+      }
       console.error("Failed to fetch board:", err);
     }
   }

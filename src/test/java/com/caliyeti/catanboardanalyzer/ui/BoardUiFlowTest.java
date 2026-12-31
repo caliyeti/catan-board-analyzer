@@ -822,6 +822,120 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertEquals(Boolean.FALSE, modifyBoard.evaluate("el => el.open"));
   }
 
+  @Test
+  @SuppressWarnings("unchecked")
+  void modifiedIndicatorTracksEditsPreservesAcrossOrientationAndResizeAndClearsOnNewBoard() {
+    openApp();
+
+    Locator modifiedBadge = page.locator("#modified-badge");
+    Locator statusText = page.locator("#status-text");
+
+    // 1. Fresh board shows no Modified indicator
+    assertFalse(modifiedBadge.isVisible());
+    assertFalse(statusText.textContent().contains("Modified"));
+
+    Map<String, Object> target =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { getBoardHexTiles, getBoardHarbors } = await import('/js/board-state.js');"
+                    + " const rect = document.getElementById('board').getBoundingClientRect();"
+                    + " const tile = getBoardHexTiles().find((t) => t.terrain !== 'DESERT' && t.numberToken != null);"
+                    + " const harbor = getBoardHarbors()[0];"
+                    + " return {"
+                    + "   tileId: tile.id,"
+                    + "   origTerrain: tile.terrain,"
+                    + "   origToken: tile.numberToken,"
+                    + "   hexX: rect.left + tile.centerX,"
+                    + "   hexY: rect.top + tile.centerY,"
+                    + "   harborEdgeId: harbor.edgeId,"
+                    + "   origHarborType: harbor.type,"
+                    + "   harborX: rect.left + harbor._screenX,"
+                    + "   harborY: rect.top + harbor._screenY"
+                    + " };"
+                    + "}");
+
+    // 2. Editing terrain shows Modified indicator; reverting terrain clears it accurately
+    page.mouse()
+        .click(
+            ((Number) target.get("hexX")).doubleValue(),
+            ((Number) target.get("hexY")).doubleValue());
+    String editedTerrain = "MOUNTAINS".equals(target.get("origTerrain")) ? "FOREST" : "MOUNTAINS";
+    page.locator(".terrain-btn[data-terrain='" + editedTerrain + "']").click();
+    assertTrue(modifiedBadge.isVisible());
+    assertEquals("Modified", modifiedBadge.textContent().trim());
+    assertTrue(statusText.textContent().contains("| Modified"));
+
+    page.locator(".terrain-btn[data-terrain='" + target.get("origTerrain") + "']").click();
+    assertFalse(modifiedBadge.isVisible());
+    assertFalse(statusText.textContent().contains("Modified"));
+
+    // 3. Apply terrain, token, and harbor edits
+    String editedToken = Integer.valueOf(8).equals(((Number) target.get("origToken")).intValue()) ? "6" : "8";
+    page.locator(".terrain-btn[data-terrain='" + editedTerrain + "']").click();
+    page.locator(".token-btn[data-token='" + editedToken + "']").click();
+
+    page.mouse()
+        .click(
+            ((Number) target.get("harborX")).doubleValue(),
+            ((Number) target.get("harborY")).doubleValue());
+    String editedHarborType = "ORE".equals(target.get("origHarborType")) ? "WOOD" : "ORE";
+    page.locator(".harbor-btn[data-harbor='" + editedHarborType + "']").click();
+    assertTrue(modifiedBadge.isVisible());
+
+    // 4. Switch orientation (flat) and resize viewport (portrait) -> all edits & Modified persist
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("orientation=flat")
+                && resp.status() == 200,
+        () -> page.selectOption("#orientation-select", "flat"));
+    page.waitForFunction(
+        "async () => {"
+            + " const { getBoardHexTiles, getHexVertices } = await import('/js/board-state.js');"
+            + " const t = getBoardHexTiles()[0];"
+            + " return t && getHexVertices(t).some((v) => Math.abs(v.y - t.centerY) < 1.0);"
+            + "}");
+
+    page.waitForResponse(
+        resp -> resp.url().contains("/api/board") && resp.status() == 200,
+        () -> page.setViewportSize(390, 844));
+    page.waitForFunction(
+        "() => (document.getElementById('status-text')?.textContent || '').includes('| Modified')");
+
+    Map<String, Object> afterResize =
+        (Map<String, Object>)
+            page.evaluate(
+                "async ([tileId, edgeId]) => {"
+                    + " const { state } = await import('/js/board-state.js');"
+                    + " const tile = state.hexTileMap.get(tileId);"
+                    + " const path = state.pathMap.get(edgeId);"
+                    + " return {"
+                    + "   terrain: tile?.terrain,"
+                    + "   token: tile?.numberToken,"
+                    + "   harborType: path?.harbor?.type,"
+                    + "   isModified: state.isModified"
+                    + " };"
+                    + "}",
+                List.of(target.get("tileId"), target.get("harborEdgeId")));
+
+    assertEquals(editedTerrain, afterResize.get("terrain"));
+    assertEquals(Integer.parseInt(editedToken), ((Number) afterResize.get("token")).intValue());
+    assertEquals(editedHarborType, afterResize.get("harborType"));
+    assertEquals(Boolean.TRUE, afterResize.get("isModified"));
+    assertTrue(statusText.textContent().contains("| Modified"));
+
+    // 5. Clicking Generate New Board clears Modified indicator and resets overrides
+    page.setViewportSize(DESKTOP_WIDTH, DESKTOP_HEIGHT);
+    page.waitForResponse(
+        resp -> resp.url().contains("/api/board") && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "() => !(document.getElementById('status-text')?.textContent || '').includes('Modified')");
+    assertFalse(modifiedBadge.isVisible());
+    assertFalse(statusText.textContent().contains("Modified"));
+  }
+
   private String getBoardTileSignature() {
     return (String)
         page.evaluate(

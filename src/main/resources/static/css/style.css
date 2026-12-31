@@ -520,6 +520,30 @@ canvas {
   color: var(--ui-text-heading);
 }
 
+.modify-board-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modified-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background-color: var(--ui-bg-badge-modified);
+  color: var(--ui-text-badge-modified);
+  border: 1px solid var(--ui-border-badge-modified);
+}
+
+.modified-badge[hidden] {
+  display: none;
+}
+
 .modify-board-summary:hover,
 .modify-subsection-summary:hover {
   background-color: var(--ui-bg-menu-btn-hover);
