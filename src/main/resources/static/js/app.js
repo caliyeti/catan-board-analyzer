@@ -8,6 +8,7 @@ import {
   handleSeedInput,
   handleSeedClearClick,
   handleCopySeedClick,
+  handleResetBoardClick,
   handleMenuToggleClick,
   handleTerrainButtonClick,
   handleTokenButtonClick,
@@ -109,6 +110,7 @@ export function initApp() {
   dom.seedInput?.addEventListener("keydown", handleSeedKeydown);
   dom.seedClearBtn?.addEventListener("click", handleSeedClearClick);
   dom.copySeedBtn?.addEventListener("click", handleCopySeedClick);
+  dom.resetBoardBtn?.addEventListener("click", handleResetBoardClick);
   dom.shuffleBtn?.addEventListener("click", handleShuffleClick);
   document.addEventListener("click", handleDocumentClick);
   document.addEventListener("keydown", handleDocumentKeydown);

@@ -3,6 +3,7 @@ package com.caliyeti.catanboardanalyzer.ui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
@@ -10,6 +11,7 @@ import com.microsoft.playwright.options.BoundingBox;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -22,15 +24,14 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
       "Click a Harbor, Intersection, Path, HexTile to inspect or edit";
 
   @Test
-  @SuppressWarnings("unchecked")
   void initialBoardLoadsDefaultCatan34ScenarioAndRendersCanvas() {
     openApp();
 
     assertEquals("best-fit", page.locator("#orientation-select").inputValue());
     assertEquals("catan-3-4", page.locator("#scenario-select").inputValue());
-    assertEquals(DEFAULT_INFO_PROMPT, page.locator("#selected-tile-info").textContent());
+    assertEquals(DEFAULT_INFO_PROMPT, textOf("#selected-tile-info"));
 
-    String statusText = page.locator("#status-text").textContent();
+    String statusText = textOf("#status-text");
     assertTrue(statusText.contains("Seed:"), "Status should display seed: " + statusText);
     assertTrue(
         statusText.contains("19 HexTiles, 72 paths"),
@@ -40,25 +41,24 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         "Desktop landscape Best Fit should resolve to Pointy-Top: " + statusText);
 
     Map<String, Object> canvasStats =
-        (Map<String, Object>)
-            page.evaluate(
-                "() => {"
-                    + " const canvas = document.getElementById('board');"
-                    + " const ctx = canvas.getContext('2d');"
-                    + " const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;"
-                    + " let nonEmptyPixels = 0;"
-                    + " for (let i = 3; i < data.length; i += 4) {"
-                    + "   if (data[i] > 0) { nonEmptyPixels++; break; }"
-                    + " }"
-                    + " return {"
-                    + "   width: canvas.width,"
-                    + "   height: canvas.height,"
-                    + "   hasRenderedPixels: nonEmptyPixels > 0"
-                    + " };"
-                    + "}");
+        evalMap(
+            "() => {"
+                + " const canvas = document.getElementById('board');"
+                + " const ctx = canvas.getContext('2d');"
+                + " const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;"
+                + " let nonEmptyPixels = 0;"
+                + " for (let i = 3; i < data.length; i += 4) {"
+                + "   if (data[i] > 0) { nonEmptyPixels++; break; }"
+                + " }"
+                + " return {"
+                + "   width: canvas.width,"
+                + "   height: canvas.height,"
+                + "   hasRenderedPixels: nonEmptyPixels > 0"
+                + " };"
+                + "}");
 
-    assertTrue(((Number) canvasStats.get("width")).intValue() > 0);
-    assertTrue(((Number) canvasStats.get("height")).intValue() > 0);
+    assertTrue(requireNumber(canvasStats, "width").intValue() > 0);
+    assertTrue(requireNumber(canvasStats, "height").intValue() > 0);
     assertEquals(Boolean.TRUE, canvasStats.get("hasRenderedPixels"));
   }
 
@@ -67,7 +67,7 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     openApp();
 
     // Selecting a different scenario must NOT generate a new board until clicking Generate New Board
-    String initialSeed = extractSeedLabel(page.locator("#status-text").textContent());
+    String initialSeed = extractSeedLabel(textOf("#status-text"));
     List<String> boardRequests = new ArrayList<>();
     page.onRequest(
         req -> {
@@ -82,9 +82,9 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         boardRequests.isEmpty(),
         () -> "Changing scenario alone should not trigger /api/board requests: " + boardRequests);
     assertTrue(
-        page.locator("#status-text").textContent().contains("19 HexTiles, 72 paths"),
+        textOf("#status-text").contains("19 HexTiles, 72 paths"),
         "Current catan-3-4 board should stay rendered until Generate New Board is clicked");
-    assertEquals(initialSeed, extractSeedLabel(page.locator("#status-text").textContent()));
+    assertEquals(initialSeed, extractSeedLabel(textOf("#status-text")));
 
     // Changing orientation while catan-5-6 is staged keeps the active catan-3-4 board & seed
     assertTrue(hasPointyTopAlignment(), "Initial board should use pointy-top hex alignment");
@@ -106,9 +106,9 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
             + "}");
     assertFalse(hasPointyTopAlignment(), "Flat-top hexes should not have pointy-top alignment");
     assertTrue(
-        page.locator("#status-text").textContent().contains("19 HexTiles, 72 paths"),
+        textOf("#status-text").contains("19 HexTiles, 72 paths"),
         "Orientation change must not apply uncommitted scenario selection");
-    assertEquals(initialSeed, extractSeedLabel(page.locator("#status-text").textContent()));
+    assertEquals(initialSeed, extractSeedLabel(textOf("#status-text")));
 
     page.waitForResponse(
         resp ->
@@ -138,7 +138,7 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     page.waitForFunction(
         "() => (document.getElementById('status-text')?.textContent || '')"
             + ".includes('30 HexTiles, 109 paths')");
-    String seed56 = extractSeedLabel(page.locator("#status-text").textContent());
+    String seed56 = extractSeedLabel(textOf("#status-text"));
     assertNotEquals(initialSeed, seed56, "Generate New Board should generate a new seed");
 
     // Switch back to catan-3-4 and click Generate New Board
@@ -153,49 +153,47 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     page.waitForFunction(
         "() => (document.getElementById('status-text')?.textContent || '')"
             + ".includes('19 HexTiles, 72 paths')");
-    String seed34 = extractSeedLabel(page.locator("#status-text").textContent());
+    String seed34 = extractSeedLabel(textOf("#status-text"));
     assertNotEquals(seed56, seed34, "Generate New Board should generate a new seed");
   }
 
   @Test
-  @SuppressWarnings("unchecked")
   void clickingHexTileHarborIntersectionAndPathUpdatesInspectorAndPalette() {
     openApp();
 
     Map<String, Object> targets =
-        (Map<String, Object>)
-            page.evaluate(
-                "async () => {"
-                    + " const { getBoardHexTiles, getBoardHarbors, getBoardIntersections,"
-                    + "   getBoardPaths, getPathEndpoints } = await import('/js/board-state.js');"
-                    + " const rect = document.getElementById('board').getBoundingClientRect();"
-                    + " const hex = getBoardHexTiles().find((t) => t.numberToken != null);"
-                    + " const harbor = getBoardHarbors()[0];"
-                    + " const intersection = getBoardIntersections()[0];"
-                    + " const harborPath = getBoardPaths().find((p) => p.id === harbor.edgeId);"
-                    + " const hpEnds = getPathEndpoints(harborPath);"
-                    + " const inlandPath = getBoardPaths().find((p) => p.type === 'INLAND');"
-                    + " const ipEnds = getPathEndpoints(inlandPath);"
-                    + " return {"
-                    + "   hex: { id: hex.id, terrain: hex.terrain, token: hex.numberToken,"
-                    + "     x: rect.left + hex.centerX, y: rect.top + hex.centerY },"
-                    + "   harbor: { id: harbor.id, type: harbor.type, edgeId: harbor.edgeId,"
-                    + "     x: rect.left + harbor._screenX, y: rect.top + harbor._screenY },"
-                    + "   intersection: { id: intersection.id,"
-                    + "     x: rect.left + intersection.x, y: rect.top + intersection.y },"
-                    + "   harborPath: { id: harborPath.id, harborType: harbor.type,"
-                    + "     x: rect.left + (hpEnds.start.x + hpEnds.end.x) / 2,"
-                    + "     y: rect.top + (hpEnds.start.y + hpEnds.end.y) / 2 },"
-                    + "   inlandPath: { id: inlandPath.id,"
-                    + "     x: rect.left + (ipEnds.start.x + ipEnds.end.x) / 2,"
-                    + "     y: rect.top + (ipEnds.start.y + ipEnds.end.y) / 2 }"
-                    + " };"
-                    + "}");
+        evalMap(
+            "async () => {"
+                + " const { getBoardHexTiles, getBoardHarbors, getBoardIntersections,"
+                + "   getBoardPaths, getPathEndpoints } = await import('/js/board-state.js');"
+                + " const rect = document.getElementById('board').getBoundingClientRect();"
+                + " const hex = getBoardHexTiles().find((t) => t.numberToken != null);"
+                + " const harbor = getBoardHarbors()[0];"
+                + " const intersection = getBoardIntersections()[0];"
+                + " const harborPath = getBoardPaths().find((p) => p.id === harbor.edgeId);"
+                + " const hpEnds = getPathEndpoints(harborPath);"
+                + " const inlandPath = getBoardPaths().find((p) => p.type === 'INLAND');"
+                + " const ipEnds = getPathEndpoints(inlandPath);"
+                + " return {"
+                + "   hex: { id: hex.id, terrain: hex.terrain, token: hex.numberToken,"
+                + "     x: rect.left + hex.centerX, y: rect.top + hex.centerY },"
+                + "   harbor: { id: harbor.id, type: harbor.type, edgeId: harbor.edgeId,"
+                + "     x: rect.left + harbor._screenX, y: rect.top + harbor._screenY },"
+                + "   intersection: { id: intersection.id,"
+                + "     x: rect.left + intersection.x, y: rect.top + intersection.y },"
+                + "   harborPath: { id: harborPath.id, harborType: harbor.type,"
+                + "     x: rect.left + (hpEnds.start.x + hpEnds.end.x) / 2,"
+                + "     y: rect.top + (hpEnds.start.y + hpEnds.end.y) / 2 },"
+                + "   inlandPath: { id: inlandPath.id,"
+                + "     x: rect.left + (ipEnds.start.x + ipEnds.end.x) / 2,"
+                + "     y: rect.top + (ipEnds.start.y + ipEnds.end.y) / 2 }"
+                + " };"
+                + "}");
 
     // 1. Click HexTile -> activates matching terrain & token buttons, never harbor buttons (#55)
-    Map<String, Object> hex = (Map<String, Object>) targets.get("hex");
+    Map<String, Object> hex = requireMap(targets, "hex");
     clickPoint(hex);
-    String hexInfo = page.locator("#selected-tile-info").textContent();
+    String hexInfo = textOf("#selected-tile-info");
     assertTrue(
         hexInfo.startsWith(
             "HexTile #"
@@ -214,9 +212,9 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         "HexTile selection must not activate any Change Harbor button");
 
     // 2. Click Harbor -> activates matching harbor button and lists Path, Intersections, HexTiles
-    Map<String, Object> harbor = (Map<String, Object>) targets.get("harbor");
+    Map<String, Object> harbor = requireMap(targets, "harbor");
     clickPoint(harbor);
-    String harborInfo = page.locator("#selected-tile-info").textContent();
+    String harborInfo = textOf("#selected-tile-info");
     assertTrue(
         harborInfo.startsWith(
             "Harbor #"
@@ -233,9 +231,9 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertTrue(activeDatasetValues(".token-btn", "token").isEmpty());
 
     // 3. Click Intersection -> shows adjacent HexTiles and Paths, no active palette buttons
-    Map<String, Object> intersection = (Map<String, Object>) targets.get("intersection");
+    Map<String, Object> intersection = requireMap(targets, "intersection");
     clickPoint(intersection);
-    String intersectionInfo = page.locator("#selected-tile-info").textContent();
+    String intersectionInfo = textOf("#selected-tile-info");
     assertTrue(
         intersectionInfo.startsWith("Intersection #" + intersection.get("id") + " | HexTiles ["),
         "Unexpected Intersection info: " + intersectionInfo);
@@ -245,9 +243,9 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertTrue(activeDatasetValues(".harbor-btn", "harbor").isEmpty());
 
     // 4. Click COASTAL Path with harbor -> highlights linked harbor button
-    Map<String, Object> harborPath = (Map<String, Object>) targets.get("harborPath");
+    Map<String, Object> harborPath = requireMap(targets, "harborPath");
     clickPoint(harborPath);
-    String coastalPathInfo = page.locator("#selected-tile-info").textContent();
+    String coastalPathInfo = textOf("#selected-tile-info");
     assertTrue(
         coastalPathInfo.startsWith("Path #" + harborPath.get("id") + " COASTAL | HexTiles ["),
         "Unexpected coastal Path info: " + coastalPathInfo);
@@ -256,111 +254,102 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         List.of(harborPath.get("harborType")), activeDatasetValues(".harbor-btn", "harbor"));
 
     // 5. Click INLAND Path -> shows path info, then second click toggles selection off
-    Map<String, Object> inlandPath = (Map<String, Object>) targets.get("inlandPath");
+    Map<String, Object> inlandPath = requireMap(targets, "inlandPath");
     clickPoint(inlandPath);
-    String inlandPathInfo = page.locator("#selected-tile-info").textContent();
+    String inlandPathInfo = textOf("#selected-tile-info");
     assertTrue(
         inlandPathInfo.startsWith("Path #" + inlandPath.get("id") + " INLAND | HexTiles ["),
         "Unexpected inland Path info: " + inlandPathInfo);
     assertTrue(activeDatasetValues(".harbor-btn", "harbor").isEmpty());
 
     clickPoint(inlandPath);
-    assertEquals(DEFAULT_INFO_PROMPT, page.locator("#selected-tile-info").textContent());
+    assertEquals(DEFAULT_INFO_PROMPT, textOf("#selected-tile-info"));
   }
 
   @Test
-  @SuppressWarnings("unchecked")
   void editingTerrainAndNumberTokenViaSidebarButtonsUpdatesSelectedHexTile() {
     openApp();
 
     Map<String, Object> hex =
-        (Map<String, Object>)
-            page.evaluate(
-                "async () => {"
-                    + " const { getBoardHexTiles } = await import('/js/board-state.js');"
-                    + " const rect = document.getElementById('board').getBoundingClientRect();"
-                    + " const tile = getBoardHexTiles().find((t) => t.terrain !== 'DESERT');"
-                    + " return {"
-                    + "   id: tile.id,"
-                    + "   terrain: tile.terrain,"
-                    + "   x: rect.left + tile.centerX,"
-                    + "   y: rect.top + tile.centerY"
-                    + " };"
-                    + "}");
+        evalMap(
+            "async () => {"
+                + " const { getBoardHexTiles } = await import('/js/board-state.js');"
+                + " const rect = document.getElementById('board').getBoundingClientRect();"
+                + " const tile = getBoardHexTiles().find((t) => t.terrain !== 'DESERT');"
+                + " return {"
+                + "   id: tile.id,"
+                + "   terrain: tile.terrain,"
+                + "   x: rect.left + tile.centerX,"
+                + "   y: rect.top + tile.centerY"
+                + " };"
+                + "}");
 
     clickPoint(hex);
 
     String targetTerrain = "MOUNTAINS".equals(hex.get("terrain")) ? "FOREST" : "MOUNTAINS";
     page.locator(".terrain-btn[data-terrain='" + targetTerrain + "']").click();
-    assertTrue(
-        page.locator("#selected-tile-info")
-            .textContent()
-            .startsWith("HexTile #" + hex.get("id") + " " + targetTerrain));
+    assertTrue(textOf("#selected-tile-info").startsWith("HexTile #" + hex.get("id") + " " + targetTerrain));
     assertEquals(List.of(targetTerrain), activeDatasetValues(".terrain-btn", "terrain"));
 
     page.locator(".token-btn[data-token='8']").click();
-    assertTrue(page.locator("#selected-tile-info").textContent().contains("(Token 8)"));
+    assertTrue(textOf("#selected-tile-info").contains("(Token 8)"));
     assertEquals(List.of("8"), activeDatasetValues(".token-btn", "token"));
 
     page.locator(".token-btn[data-token='clear']").click();
-    assertTrue(page.locator("#selected-tile-info").textContent().contains("(No Token)"));
+    assertTrue(textOf("#selected-tile-info").contains("(No Token)"));
     assertEquals(List.of("clear"), activeDatasetValues(".token-btn", "token"));
 
     // Setting terrain to DESERT automatically removes any number token
     page.locator(".token-btn[data-token='6']").click();
-    assertTrue(page.locator("#selected-tile-info").textContent().contains("(Token 6)"));
+    assertTrue(textOf("#selected-tile-info").contains("(Token 6)"));
 
     page.locator(".terrain-btn[data-terrain='DESERT']").click();
     assertTrue(
-        page.locator("#selected-tile-info")
-            .textContent()
+        textOf("#selected-tile-info")
             .startsWith("HexTile #" + hex.get("id") + " DESERT (No Token)"));
     assertEquals(List.of("DESERT"), activeDatasetValues(".terrain-btn", "terrain"));
     assertEquals(List.of("clear"), activeDatasetValues(".token-btn", "token"));
   }
 
   @Test
-  @SuppressWarnings("unchecked")
   void editingRemovingAndAddingHarborViaSidebarButtons() {
     openApp();
 
     Map<String, Object> target =
-        (Map<String, Object>)
-            page.evaluate(
-                "async () => {"
-                    + " const { getBoardHarbors, getBoardPaths, getPathEndpoints } ="
-                    + "   await import('/js/board-state.js');"
-                    + " const rect = document.getElementById('board').getBoundingClientRect();"
-                    + " const harbor = getBoardHarbors()[0];"
-                    + " const path = getBoardPaths().find((p) => p.id === harbor.edgeId);"
-                    + " const ends = getPathEndpoints(path);"
-                    + " return {"
-                    + "   harborCount: getBoardHarbors().length,"
-                    + "   harborId: harbor.id,"
-                    + "   harborType: harbor.type,"
-                    + "   edgeId: harbor.edgeId,"
-                    + "   x: rect.left + harbor._screenX,"
-                    + "   y: rect.top + harbor._screenY,"
-                    + "   pathX: rect.left + (ends.start.x + ends.end.x) / 2,"
-                    + "   pathY: rect.top + (ends.start.y + ends.end.y) / 2"
-                    + " };"
-                    + "}");
+        evalMap(
+            "async () => {"
+                + " const { getBoardHarbors, getBoardPaths, getPathEndpoints } ="
+                + "   await import('/js/board-state.js');"
+                + " const rect = document.getElementById('board').getBoundingClientRect();"
+                + " const harbor = getBoardHarbors()[0];"
+                + " const path = getBoardPaths().find((p) => p.id === harbor.edgeId);"
+                + " const ends = getPathEndpoints(path);"
+                + " return {"
+                + "   harborCount: getBoardHarbors().length,"
+                + "   harborId: harbor.id,"
+                + "   harborType: harbor.type,"
+                + "   edgeId: harbor.edgeId,"
+                + "   x: rect.left + harbor._screenX,"
+                + "   y: rect.top + harbor._screenY,"
+                + "   pathX: rect.left + (ends.start.x + ends.end.x) / 2,"
+                + "   pathY: rect.top + (ends.start.y + ends.end.y) / 2"
+                + " };"
+                + "}");
 
-    int initialCount = ((Number) target.get("harborCount")).intValue();
+    int initialCount = requireNumber(target, "harborCount").intValue();
     assertEquals(9, initialCount);
 
     // 1. Select existing harbor and change its type
     clickPoint(target);
     Locator harborSummary = page.locator("#modify-harbor-summary");
     Locator removeHarborBtn = page.locator(".harbor-btn[data-harbor='NONE']");
-    assertEquals("Modify Harbor", harborSummary.textContent().trim());
+    assertEquals("Modify Harbor", textOf(harborSummary).trim());
     assertFalse(removeHarborBtn.isDisabled());
 
     String updatedType = "WOOD".equals(target.get("harborType")) ? "ORE" : "WOOD";
     page.locator(".harbor-btn[data-harbor='" + updatedType + "']").click();
     assertTrue(
-        page.locator("#selected-tile-info")
-            .textContent()
+        textOf("#selected-tile-info")
             .startsWith("Harbor #" + target.get("harborId") + " " + updatedType));
     assertEquals(List.of(updatedType), activeDatasetValues(".harbor-btn", "harbor"));
 
@@ -369,23 +358,21 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     removeHarborBtn.click();
     assertEquals(initialCount - 1, getCurrentHarborCount());
     assertTrue(
-        page.locator("#selected-tile-info")
-            .textContent()
-            .startsWith("Path #" + target.get("edgeId") + " COASTAL"),
+        textOf("#selected-tile-info").startsWith("Path #" + target.get("edgeId") + " COASTAL"),
         "Removing a harbor should select its coastal edge");
-    assertEquals("Add Harbor", harborSummary.textContent().trim());
+    assertEquals("Add Harbor", textOf(harborSummary).trim());
     assertTrue(removeHarborBtn.isDisabled());
 
     // 3. Adding a new WHEAT harbor onto that selected coastal path switches back to "Modify Harbor"
     //    and re-enables Remove
     page.locator(".harbor-btn[data-harbor='WHEAT']").click();
     assertEquals(initialCount, getCurrentHarborCount());
-    String recreatedInfo = page.locator("#selected-tile-info").textContent();
+    String recreatedInfo = textOf("#selected-tile-info");
     assertTrue(
         recreatedInfo.contains("WHEAT | Path #" + target.get("edgeId")),
         "Recreated harbor info mismatch: " + recreatedInfo);
     assertEquals(List.of("WHEAT"), activeDatasetValues(".harbor-btn", "harbor"));
-    assertEquals("Modify Harbor", harborSummary.textContent().trim());
+    assertEquals("Modify Harbor", textOf(harborSummary).trim());
     assertFalse(removeHarborBtn.isDisabled());
   }
 
@@ -398,20 +385,20 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
 
     assertTrue(menuToggle.isVisible());
     assertEquals("false", menuToggle.getAttribute("aria-expanded"));
-    assertEquals("☰ Menu", menuToggle.textContent().trim());
+    assertEquals("☰ Menu", textOf(menuToggle).trim());
     assertFalse(sidebar.isVisible());
 
     // Open drawer via toggle button
     menuToggle.click();
     assertTrue(sidebar.isVisible());
     assertEquals("true", menuToggle.getAttribute("aria-expanded"));
-    assertEquals("✕ Close", menuToggle.textContent().trim());
+    assertEquals("✕ Close", textOf(menuToggle).trim());
 
     // Close drawer via Escape key
     page.keyboard().press("Escape");
     assertFalse(sidebar.isVisible());
     assertEquals("false", menuToggle.getAttribute("aria-expanded"));
-    assertEquals("☰ Menu", menuToggle.textContent().trim());
+    assertEquals("☰ Menu", textOf(menuToggle).trim());
 
     // Reopen and close via toggle button
     menuToggle.click();
@@ -422,7 +409,6 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
   }
 
   @Test
-  @SuppressWarnings("unchecked")
   void brandingIconsAndWebManifestLoadWithoutNotFoundErrors() {
     List<String> failedResponses = new ArrayList<>();
     page.onResponse(
@@ -436,11 +422,9 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
 
     // Verify <head> metadata and link tags
     assertEquals(
-        "#0f172a",
-        page.locator("head meta[name='theme-color']").getAttribute("content"));
+        "#0f172a", page.locator("head meta[name='theme-color']").getAttribute("content"));
     assertEquals(
-        "favicon.ico",
-        page.locator("head link[rel='icon'][sizes='any']").getAttribute("href"));
+        "favicon.ico", page.locator("head link[rel='icon'][sizes='any']").getAttribute("href"));
     assertEquals(
         "images/favicon.svg",
         page.locator("head link[rel='icon'][type='image/svg+xml']").getAttribute("href"));
@@ -448,47 +432,46 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         "images/apple-touch-icon.png",
         page.locator("head link[rel='apple-touch-icon']").getAttribute("href"));
     assertEquals(
-        "site.webmanifest",
-        page.locator("head link[rel='manifest']").getAttribute("href"));
+        "site.webmanifest", page.locator("head link[rel='manifest']").getAttribute("href"));
 
     // Verify every branding endpoint returns HTTP 200
-    Map<String, Number> assetStatuses =
-        (Map<String, Number>)
-            page.evaluate(
-                "async () => {"
-                    + " const paths = ["
-                    + "   '/favicon.ico',"
-                    + "   '/images/favicon.svg',"
-                    + "   '/images/apple-touch-icon.png',"
-                    + "   '/images/icon-192.png',"
-                    + "   '/images/icon-512.png',"
-                    + "   '/site.webmanifest'"
-                    + " ];"
-                    + " const results = {};"
-                    + " for (const p of paths) {"
-                    + "   const resp = await fetch(p);"
-                    + "   results[p] = resp.status;"
-                    + " }"
-                    + " return results;"
-                    + "}");
+    Map<String, Object> assetStatuses =
+        evalMap(
+            "async () => {"
+                + " const paths = ["
+                + "   '/favicon.ico',"
+                + "   '/images/favicon.svg',"
+                + "   '/images/apple-touch-icon.png',"
+                + "   '/images/icon-192.png',"
+                + "   '/images/icon-512.png',"
+                + "   '/site.webmanifest'"
+                + " ];"
+                + " const results = {};"
+                + " for (const p of paths) {"
+                + "   const resp = await fetch(p);"
+                + "   results[p] = resp.status;"
+                + " }"
+                + " return results;"
+                + "}");
     assetStatuses.forEach(
         (path, status) ->
-            assertEquals(200, status.intValue(), "Expected HTTP 200 for " + path));
+            assertEquals(
+                200,
+                Objects.requireNonNull((Number) status).intValue(),
+                "Expected HTTP 200 for " + path));
 
     // Verify desktop sidebar brand icon renders cleanly
     Locator sidebarIcon = page.locator("#sidebar .sidebar-title .brand-icon");
     assertTrue(sidebarIcon.isVisible());
     assertEquals(
-        Boolean.TRUE,
-        sidebarIcon.evaluate("img => img.complete && img.naturalWidth > 0"));
+        Boolean.TRUE, sidebarIcon.evaluate("img => img.complete && img.naturalWidth > 0"));
 
     // Verify mobile header brand icon renders cleanly on mobile viewport
     page.setViewportSize(390, 844);
     Locator mobileIcon = page.locator("#mobile-header .brand-title .brand-icon");
     assertTrue(mobileIcon.isVisible());
     assertEquals(
-        Boolean.TRUE,
-        mobileIcon.evaluate("img => img.complete && img.naturalWidth > 0"));
+        Boolean.TRUE, mobileIcon.evaluate("img => img.complete && img.naturalWidth > 0"));
 
     assertTrue(
         failedResponses.isEmpty(),
@@ -518,13 +501,12 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertEquals(1, generationGroup.locator("#shuffle-btn").count());
     assertEquals(0, generationGroup.locator("#orientation-select").count());
     assertEquals(1, orientationGroup.locator("#orientation-select").count());
-    assertEquals("Generate New Board", page.locator("#shuffle-btn").textContent().trim());
+    assertEquals("Generate New Board", textOf("#shuffle-btn").trim());
 
     BoundingBox generationBox = generationGroup.boundingBox();
     BoundingBox orientationBox = orientationGroup.boundingBox();
-    assertTrue(
-        generationBox != null && orientationBox != null,
-        "Sidebar control groups should have rendered bounding boxes");
+    assertNotNull(generationBox, "Board generation group should have a rendered bounding box");
+    assertNotNull(orientationBox, "Orientation group should have a rendered bounding box");
     assertTrue(
         orientationBox.y >= generationBox.y + generationBox.height,
         "Orientation control should render below the board generation group");
@@ -537,7 +519,7 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertEquals("best-fit", page.locator("#orientation-select").inputValue());
     assertTrue(hasPointyTopAlignment(), "Desktop landscape Best Fit should render pointy-top");
     assertTrue(
-        page.locator("#status-text").textContent().contains("Best Fit (Pointy-Top)"),
+        textOf("#status-text").contains("Best Fit (Pointy-Top)"),
         "Status should show Best Fit (Pointy-Top)");
 
     // 2. Resizing to mobile portrait automatically flips Best Fit -> Flat-Top
@@ -643,7 +625,7 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         () -> "Over-length seed must not trigger /api/board requests: " + invalidRequests);
     assertTrue(seedError.isVisible());
     assertEquals("true", seedInput.getAttribute("aria-invalid"));
-    assertEquals("friday night #1", activeSeedValue.textContent());
+    assertEquals("friday night #1", textOf(activeSeedValue));
 
     // 4. Clearing seed input via X button clears error and returns to random generation
     seedClearBtn.click();
@@ -656,7 +638,7 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         () -> page.locator("#shuffle-btn").click());
     page.waitForFunction(
         "() => document.getElementById('active-seed-value')?.textContent !== 'friday night #1'");
-    assertNotEquals("friday night #1", activeSeedValue.textContent());
+    assertNotEquals("friday night #1", textOf(activeSeedValue));
   }
 
   @Test
@@ -666,9 +648,9 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
 
     assertEquals("catan-5-6", page.locator("#scenario-select").inputValue());
     assertEquals("", page.locator("#seed-input").inputValue());
-    assertEquals("game night", page.locator("#active-seed-value").textContent());
+    assertEquals("game night", textOf("#active-seed-value"));
 
-    String statusText = page.locator("#status-text").textContent();
+    String statusText = textOf("#status-text");
     assertTrue(
         statusText.contains("Seed: game night"), "Status should reflect URL seed: " + statusText);
     assertTrue(
@@ -684,11 +666,10 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         () -> page.locator("#shuffle-btn").click());
     page.waitForFunction(
         "() => document.getElementById('active-seed-value')?.textContent !== 'game night'");
-    assertNotEquals("game night", page.locator("#active-seed-value").textContent());
+    assertNotEquals("game night", textOf("#active-seed-value"));
   }
 
   @Test
-  @SuppressWarnings("unchecked")
   void modifyBoardSectionIsCollapsedByDefaultAndContextAwareAcrossSelections() {
     openApp();
 
@@ -703,11 +684,10 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertEquals(Boolean.TRUE, modifyBoard.evaluate("el => el.open"));
     assertTrue(modifyHint.isVisible());
     assertEquals(
-        "Select a Hex Tile, Harbor, or Coastal Path to edit.",
-        modifyHint.textContent().trim());
-    assertEquals("Modify Terrain", terrainSection.locator("> summary").textContent().trim());
-    assertEquals("Modify Token", tokenSection.locator("> summary").textContent().trim());
-    assertEquals("Modify Harbor", harborSection.locator("> summary").textContent().trim());
+        "Select a Hex Tile, Harbor, or Coastal Path to edit.", textOf(modifyHint).trim());
+    assertEquals("Modify Terrain", textOf(terrainSection.locator("> summary")).trim());
+    assertEquals("Modify Token", textOf(tokenSection.locator("> summary")).trim());
+    assertEquals("Modify Harbor", textOf(harborSection.locator("> summary")).trim());
     assertFalse(terrainSection.isVisible());
     assertFalse(tokenSection.isVisible());
     assertFalse(harborSection.isVisible());
@@ -724,36 +704,35 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertEquals(Boolean.FALSE, modifyBoard.evaluate("el => el.open"));
 
     Map<String, Object> targets =
-        (Map<String, Object>)
-            page.evaluate(
-                "async () => {"
-                    + " const { getBoardHexTiles, getBoardHarbors, getBoardIntersections,"
-                    + "   getBoardPaths, getPathEndpoints } = await import('/js/board-state.js');"
-                    + " const rect = document.getElementById('board').getBoundingClientRect();"
-                    + " const hex = getBoardHexTiles().find((t) => t.terrain !== 'DESERT');"
-                    + " const harbor = getBoardHarbors()[0];"
-                    + " const intersection = getBoardIntersections()[0];"
-                    + " const coastalNoHarbor = getBoardPaths().find((p) => p.type === 'COASTAL' && !p.harbor);"
-                    + " const cpEnds = getPathEndpoints(coastalNoHarbor);"
-                    + " const inlandPath = getBoardPaths().find((p) => p.type === 'INLAND');"
-                    + " const ipEnds = getPathEndpoints(inlandPath);"
-                    + " return {"
-                    + "   hex: { x: rect.left + hex.centerX, y: rect.top + hex.centerY },"
-                    + "   harbor: { x: rect.left + harbor._screenX, y: rect.top + harbor._screenY },"
-                    + "   intersection: { x: rect.left + intersection.x, y: rect.top + intersection.y },"
-                    + "   coastalNoHarbor: {"
-                    + "     x: rect.left + (cpEnds.start.x + cpEnds.end.x) / 2,"
-                    + "     y: rect.top + (cpEnds.start.y + cpEnds.end.y) / 2"
-                    + "   },"
-                    + "   inlandPath: {"
-                    + "     x: rect.left + (ipEnds.start.x + ipEnds.end.x) / 2,"
-                    + "     y: rect.top + (ipEnds.start.y + ipEnds.end.y) / 2"
-                    + "   }"
-                    + " };"
-                    + "}");
+        evalMap(
+            "async () => {"
+                + " const { getBoardHexTiles, getBoardHarbors, getBoardIntersections,"
+                + "   getBoardPaths, getPathEndpoints } = await import('/js/board-state.js');"
+                + " const rect = document.getElementById('board').getBoundingClientRect();"
+                + " const hex = getBoardHexTiles().find((t) => t.terrain !== 'DESERT');"
+                + " const harbor = getBoardHarbors()[0];"
+                + " const intersection = getBoardIntersections()[0];"
+                + " const coastalNoHarbor = getBoardPaths().find((p) => p.type === 'COASTAL' && !p.harbor);"
+                + " const cpEnds = getPathEndpoints(coastalNoHarbor);"
+                + " const inlandPath = getBoardPaths().find((p) => p.type === 'INLAND');"
+                + " const ipEnds = getPathEndpoints(inlandPath);"
+                + " return {"
+                + "   hex: { x: rect.left + hex.centerX, y: rect.top + hex.centerY },"
+                + "   harbor: { x: rect.left + harbor._screenX, y: rect.top + harbor._screenY },"
+                + "   intersection: { x: rect.left + intersection.x, y: rect.top + intersection.y },"
+                + "   coastalNoHarbor: {"
+                + "     x: rect.left + (cpEnds.start.x + cpEnds.end.x) / 2,"
+                + "     y: rect.top + (cpEnds.start.y + cpEnds.end.y) / 2"
+                + "   },"
+                + "   inlandPath: {"
+                + "     x: rect.left + (ipEnds.start.x + ipEnds.end.x) / 2,"
+                + "     y: rect.top + (ipEnds.start.y + ipEnds.end.y) / 2"
+                + "   }"
+                + " };"
+                + "}");
 
     // 3. Selecting a non-DESERT HexTile opens Modify Board with Terrain & Token only
-    Map<String, Object> hex = (Map<String, Object>) targets.get("hex");
+    Map<String, Object> hex = requireMap(targets, "hex");
     clickPoint(hex);
     assertEquals(Boolean.TRUE, modifyBoard.evaluate("el => el.open"));
     assertFalse(modifyHint.isVisible());
@@ -772,32 +751,32 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     // 4. Selecting a Harbor shows Modify Harbor with Remove enabled
     Locator harborSummary = page.locator("#modify-harbor-summary");
     Locator removeHarborBtn = page.locator(".harbor-btn[data-harbor='NONE']");
-    clickPoint((Map<String, Object>) targets.get("harbor"));
+    clickPoint(requireMap(targets, "harbor"));
     assertEquals(Boolean.TRUE, modifyBoard.evaluate("el => el.open"));
     assertFalse(terrainSection.isVisible());
     assertFalse(tokenSection.isVisible());
     assertTrue(harborSection.isVisible());
-    assertEquals("Modify Harbor", harborSummary.textContent().trim());
+    assertEquals("Modify Harbor", textOf(harborSummary).trim());
     assertFalse(removeHarborBtn.isDisabled());
 
     // 5. Selecting a COASTAL Path with no harbor shows Add Harbor with Remove disabled
-    clickPoint((Map<String, Object>) targets.get("coastalNoHarbor"));
+    clickPoint(requireMap(targets, "coastalNoHarbor"));
     assertEquals(Boolean.TRUE, modifyBoard.evaluate("el => el.open"));
     assertFalse(terrainSection.isVisible());
     assertFalse(tokenSection.isVisible());
     assertTrue(harborSection.isVisible());
-    assertEquals("Add Harbor", harborSummary.textContent().trim());
+    assertEquals("Add Harbor", textOf(harborSummary).trim());
     assertTrue(removeHarborBtn.isDisabled());
 
     // 6. Selecting an Intersection hides all edit palettes and shows the view-only hint
-    clickPoint((Map<String, Object>) targets.get("intersection"));
+    clickPoint(requireMap(targets, "intersection"));
     assertTrue(modifyHint.isVisible());
     assertFalse(terrainSection.isVisible());
     assertFalse(tokenSection.isVisible());
     assertFalse(harborSection.isVisible());
 
     // 7. Selecting an INLAND Path hides all edit palettes and shows the view-only hint
-    Map<String, Object> inlandPath = (Map<String, Object>) targets.get("inlandPath");
+    Map<String, Object> inlandPath = requireMap(targets, "inlandPath");
     clickPoint(inlandPath);
     assertTrue(modifyHint.isVisible());
     assertFalse(terrainSection.isVisible());
@@ -805,8 +784,7 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertFalse(harborSection.isVisible());
     clickPoint(inlandPath);
     assertEquals(
-        "Select a Hex Tile, Harbor, or Coastal Path to edit.",
-        modifyHint.textContent().trim());
+        "Select a Hex Tile, Harbor, or Coastal Path to edit.", textOf(modifyHint).trim());
 
     // 8. Re-select HexTile, toggle off to verify prompt returns, then click Modify Board to hide
     clickPoint(hex);
@@ -816,14 +794,12 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertFalse(terrainSection.isVisible());
     assertTrue(modifyHint.isVisible());
     assertEquals(
-        "Select a Hex Tile, Harbor, or Coastal Path to edit.",
-        modifyHint.textContent().trim());
+        "Select a Hex Tile, Harbor, or Coastal Path to edit.", textOf(modifyHint).trim());
     modifySummary.click();
     assertEquals(Boolean.FALSE, modifyBoard.evaluate("el => el.open"));
   }
 
   @Test
-  @SuppressWarnings("unchecked")
   void modifiedIndicatorTracksEditsPreservesAcrossOrientationAndResizeAndClearsOnNewBoard() {
     openApp();
 
@@ -832,53 +808,53 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
 
     // 1. Fresh board shows no Modified indicator
     assertFalse(modifiedBadge.isVisible());
-    assertFalse(statusText.textContent().contains("Modified"));
+    assertFalse(textOf(statusText).contains("Modified"));
 
     Map<String, Object> target =
-        (Map<String, Object>)
-            page.evaluate(
-                "async () => {"
-                    + " const { getBoardHexTiles, getBoardHarbors } = await import('/js/board-state.js');"
-                    + " const rect = document.getElementById('board').getBoundingClientRect();"
-                    + " const tile = getBoardHexTiles().find((t) => t.terrain !== 'DESERT' && t.numberToken != null);"
-                    + " const harbor = getBoardHarbors()[0];"
-                    + " return {"
-                    + "   tileId: tile.id,"
-                    + "   origTerrain: tile.terrain,"
-                    + "   origToken: tile.numberToken,"
-                    + "   hexX: rect.left + tile.centerX,"
-                    + "   hexY: rect.top + tile.centerY,"
-                    + "   harborEdgeId: harbor.edgeId,"
-                    + "   origHarborType: harbor.type,"
-                    + "   harborX: rect.left + harbor._screenX,"
-                    + "   harborY: rect.top + harbor._screenY"
-                    + " };"
-                    + "}");
+        evalMap(
+            "async () => {"
+                + " const { getBoardHexTiles, getBoardHarbors } = await import('/js/board-state.js');"
+                + " const rect = document.getElementById('board').getBoundingClientRect();"
+                + " const tile = getBoardHexTiles().find((t) => t.terrain !== 'DESERT' && t.numberToken != null);"
+                + " const harbor = getBoardHarbors()[0];"
+                + " return {"
+                + "   tileId: tile.id,"
+                + "   origTerrain: tile.terrain,"
+                + "   origToken: tile.numberToken,"
+                + "   hexX: rect.left + tile.centerX,"
+                + "   hexY: rect.top + tile.centerY,"
+                + "   harborEdgeId: harbor.edgeId,"
+                + "   origHarborType: harbor.type,"
+                + "   harborX: rect.left + harbor._screenX,"
+                + "   harborY: rect.top + harbor._screenY"
+                + " };"
+                + "}");
 
     // 2. Editing terrain shows Modified indicator; reverting terrain clears it accurately
     page.mouse()
         .click(
-            ((Number) target.get("hexX")).doubleValue(),
-            ((Number) target.get("hexY")).doubleValue());
+            requireNumber(target, "hexX").doubleValue(),
+            requireNumber(target, "hexY").doubleValue());
     String editedTerrain = "MOUNTAINS".equals(target.get("origTerrain")) ? "FOREST" : "MOUNTAINS";
     page.locator(".terrain-btn[data-terrain='" + editedTerrain + "']").click();
     assertTrue(modifiedBadge.isVisible());
-    assertEquals("Modified", modifiedBadge.textContent().trim());
-    assertTrue(statusText.textContent().contains("| Modified"));
+    assertEquals("Modified", textOf(modifiedBadge).trim());
+    assertTrue(textOf(statusText).contains("| Modified"));
 
     page.locator(".terrain-btn[data-terrain='" + target.get("origTerrain") + "']").click();
     assertFalse(modifiedBadge.isVisible());
-    assertFalse(statusText.textContent().contains("Modified"));
+    assertFalse(textOf(statusText).contains("Modified"));
 
     // 3. Apply terrain, token, and harbor edits
-    String editedToken = Integer.valueOf(8).equals(((Number) target.get("origToken")).intValue()) ? "6" : "8";
+    String editedToken =
+        Integer.valueOf(8).equals(requireNumber(target, "origToken").intValue()) ? "6" : "8";
     page.locator(".terrain-btn[data-terrain='" + editedTerrain + "']").click();
     page.locator(".token-btn[data-token='" + editedToken + "']").click();
 
     page.mouse()
         .click(
-            ((Number) target.get("harborX")).doubleValue(),
-            ((Number) target.get("harborY")).doubleValue());
+            requireNumber(target, "harborX").doubleValue(),
+            requireNumber(target, "harborY").doubleValue());
     String editedHarborType = "ORE".equals(target.get("origHarborType")) ? "WOOD" : "ORE";
     page.locator(".harbor-btn[data-harbor='" + editedHarborType + "']").click();
     assertTrue(modifiedBadge.isVisible());
@@ -904,26 +880,27 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         "() => (document.getElementById('status-text')?.textContent || '').includes('| Modified')");
 
     Map<String, Object> afterResize =
-        (Map<String, Object>)
-            page.evaluate(
-                "async ([tileId, edgeId]) => {"
-                    + " const { state } = await import('/js/board-state.js');"
-                    + " const tile = state.hexTileMap.get(tileId);"
-                    + " const path = state.pathMap.get(edgeId);"
-                    + " return {"
-                    + "   terrain: tile?.terrain,"
-                    + "   token: tile?.numberToken,"
-                    + "   harborType: path?.harbor?.type,"
-                    + "   isModified: state.isModified"
-                    + " };"
-                    + "}",
-                List.of(target.get("tileId"), target.get("harborEdgeId")));
+        evalMap(
+            "async ([tileId, edgeId]) => {"
+                + " const { state } = await import('/js/board-state.js');"
+                + " const tile = state.hexTileMap.get(tileId);"
+                + " const path = state.pathMap.get(edgeId);"
+                + " return {"
+                + "   terrain: tile?.terrain,"
+                + "   token: tile?.numberToken,"
+                + "   harborType: path?.harbor?.type,"
+                + "   isModified: state.isModified"
+                + " };"
+                + "}",
+            List.of(
+                Objects.requireNonNull(target.get("tileId")),
+                Objects.requireNonNull(target.get("harborEdgeId"))));
 
     assertEquals(editedTerrain, afterResize.get("terrain"));
-    assertEquals(Integer.parseInt(editedToken), ((Number) afterResize.get("token")).intValue());
+    assertEquals(Integer.parseInt(editedToken), requireNumber(afterResize, "token").intValue());
     assertEquals(editedHarborType, afterResize.get("harborType"));
     assertEquals(Boolean.TRUE, afterResize.get("isModified"));
-    assertTrue(statusText.textContent().contains("| Modified"));
+    assertTrue(textOf(statusText).contains("| Modified"));
 
     // 5. Clicking Generate New Board clears Modified indicator and resets overrides
     page.setViewportSize(DESKTOP_WIDTH, DESKTOP_HEIGHT);
@@ -933,33 +910,173 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     page.waitForFunction(
         "() => !(document.getElementById('status-text')?.textContent || '').includes('Modified')");
     assertFalse(modifiedBadge.isVisible());
-    assertFalse(statusText.textContent().contains("Modified"));
+    assertFalse(textOf(statusText).contains("Modified"));
+  }
+
+  @Test
+  void resetToOriginalRestoresAllEditsAfterOrientationAndResizeAndHidesButton() {
+    openApp();
+
+    Locator resetBtn = page.locator("#reset-board-btn");
+    Locator modifiedBadge = page.locator("#modified-badge");
+    Locator statusText = page.locator("#status-text");
+
+    // 1. Unmodified board hides and disables Reset to Original
+    assertFalse(resetBtn.isVisible());
+    assertTrue(resetBtn.isDisabled());
+
+    String initialTileSignature = getBoardTileSignature();
+    String initialHarborSignature = getBoardHarborSignature();
+
+    Map<String, Object> targets =
+        evalMap(
+            "async () => {"
+                + " const { getBoardHexTiles, getBoardHarbors, getBoardPaths, getPathEndpoints } ="
+                + "   await import('/js/board-state.js');"
+                + " const rect = document.getElementById('board').getBoundingClientRect();"
+                + " const tile = getBoardHexTiles().find((t) => t.terrain !== 'DESERT' && t.numberToken != null);"
+                + " const harbor = getBoardHarbors()[0];"
+                + " const vacantCoastal = getBoardPaths().find((p) => p.type === 'COASTAL' && !p.harbor);"
+                + " const vcEnds = getPathEndpoints(vacantCoastal);"
+                + " return {"
+                + "   hexX: rect.left + tile.centerX,"
+                + "   hexY: rect.top + tile.centerY,"
+                + "   harborX: rect.left + harbor._screenX,"
+                + "   harborY: rect.top + harbor._screenY,"
+                + "   vacantEdgeId: vacantCoastal.id,"
+                + "   vacantX: rect.left + (vcEnds.start.x + vcEnds.end.x) / 2,"
+                + "   vacantY: rect.top + (vcEnds.start.y + vcEnds.end.y) / 2"
+                + " };"
+                + "}");
+
+    // 2. Edit terrain+token (set to DESERT), remove an existing harbor, and add a new harbor
+    page.mouse()
+        .click(
+            requireNumber(targets, "hexX").doubleValue(),
+            requireNumber(targets, "hexY").doubleValue());
+    page.locator(".terrain-btn[data-terrain='DESERT']").click();
+
+    page.mouse()
+        .click(
+            requireNumber(targets, "harborX").doubleValue(),
+            requireNumber(targets, "harborY").doubleValue());
+    page.locator(".harbor-btn[data-harbor='NONE']").click();
+
+    page.mouse()
+        .click(
+            requireNumber(targets, "vacantX").doubleValue(),
+            requireNumber(targets, "vacantY").doubleValue());
+    page.locator(".harbor-btn[data-harbor='ORE']").click();
+
+    assertTrue(modifiedBadge.isVisible());
+    assertTrue(resetBtn.isVisible());
+    assertFalse(resetBtn.isDisabled());
+    assertNotEquals(initialTileSignature, getBoardTileSignature());
+    assertNotEquals(initialHarborSignature, getBoardHarborSignature());
+
+    // 3. Switch orientation to flat and resize to mobile portrait -> Reset button stays active
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("orientation=flat")
+                && resp.status() == 200,
+        () -> page.selectOption("#orientation-select", "flat"));
+    page.waitForFunction(
+        "async () => {"
+            + " const { getBoardHexTiles, getHexVertices } = await import('/js/board-state.js');"
+            + " const t = getBoardHexTiles()[0];"
+            + " return t && getHexVertices(t).some((v) => Math.abs(v.y - t.centerY) < 1.0);"
+            + "}");
+
+    page.waitForResponse(
+        resp -> resp.url().contains("/api/board") && resp.status() == 200,
+        () -> page.setViewportSize(390, 844));
+    page.locator("#menu-toggle").click();
+    assertTrue(resetBtn.isVisible());
+
+    // 4. Click Reset to Original -> restores exact baseline, preserves flat orientation, clears Modified
+    resetBtn.click();
+
+    assertEquals(initialTileSignature, getBoardTileSignature());
+    assertEquals(initialHarborSignature, getBoardHarborSignature());
+    assertFalse(hasPointyTopAlignment(), "Resetting should preserve current flat orientation");
+    assertFalse(modifiedBadge.isVisible());
+    assertFalse(resetBtn.isVisible());
+    assertTrue(resetBtn.isDisabled());
+    assertFalse(textOf(statusText).contains("Modified"));
+    assertTrue(
+        textOf("#selected-tile-info")
+            .startsWith("Path #" + targets.get("vacantEdgeId") + " COASTAL"),
+        "Removing a newly-added selected harbor via reset should select its coastal edge");
+  }
+
+  private String getBoardHarborSignature() {
+    return Objects.requireNonNull(
+        (String)
+            page.evaluate(
+                "async () => {"
+                    + " const { getBoardHarbors } = await import('/js/board-state.js');"
+                    + " return getBoardHarbors()"
+                    + "   .slice()"
+                    + "   .sort((a, b) => a.edgeId - b.edgeId)"
+                    + "   .map((h) => `${h.edgeId}:${h.type}`)"
+                    + "   .join('|');"
+                    + "}"));
   }
 
   private String getBoardTileSignature() {
-    return (String)
-        page.evaluate(
-            "async () => {"
-                + " const { getBoardHexTiles } = await import('/js/board-state.js');"
-                + " return getBoardHexTiles()"
-                + "   .map((t) => `${t.id}:${t.terrain}:${t.numberToken ?? 'none'}`)"
-                + "   .join('|');"
-                + "}");
+    return Objects.requireNonNull(
+        (String)
+            page.evaluate(
+                "async () => {"
+                    + " const { getBoardHexTiles } = await import('/js/board-state.js');"
+                    + " return getBoardHexTiles()"
+                    + "   .map((t) => `${t.id}:${t.terrain}:${t.numberToken ?? 'none'}`)"
+                    + "   .join('|');"
+                    + "}"));
+  }
+
+  private String textOf(String selector) {
+    return textOf(page.locator(selector));
+  }
+
+  private String textOf(Locator locator) {
+    return Objects.requireNonNull(locator.textContent(), "Expected non-null textContent");
+  }
+
+  @SuppressWarnings("unchecked")
+  private Map<String, Object> evalMap(String expression) {
+    return Objects.requireNonNull((Map<String, Object>) page.evaluate(expression));
+  }
+
+  @SuppressWarnings("unchecked")
+  private Map<String, Object> evalMap(String expression, Object arg) {
+    return Objects.requireNonNull((Map<String, Object>) page.evaluate(expression, arg));
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> requireMap(Map<String, Object> parent, String key) {
+    return Objects.requireNonNull((Map<String, Object>) parent.get(key), "Missing map: " + key);
+  }
+
+  private static Number requireNumber(Map<String, Object> map, String key) {
+    return Objects.requireNonNull((Number) map.get(key), "Missing number: " + key);
   }
 
   private void clickPoint(Map<String, Object> target) {
     page.mouse()
         .click(
-            ((Number) target.get("x")).doubleValue(), ((Number) target.get("y")).doubleValue());
+            requireNumber(target, "x").doubleValue(), requireNumber(target, "y").doubleValue());
   }
 
   @SuppressWarnings("unchecked")
   private List<String> activeDatasetValues(String selector, String datasetKey) {
-    return (List<String>)
-        page.evaluate(
-            "([sel, key]) => Array.from(document.querySelectorAll(sel + '.active'))"
-                + ".map((el) => el.dataset[key])",
-            List.of(selector, datasetKey));
+    return Objects.requireNonNull(
+        (List<String>)
+            page.evaluate(
+                "([sel, key]) => Array.from(document.querySelectorAll(sel + '.active'))"
+                    + ".map((el) => el.dataset[key])",
+                List.of(selector, datasetKey)));
   }
 
   private boolean hasPointyTopAlignment() {
@@ -974,12 +1091,13 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
   }
 
   private int getCurrentHarborCount() {
-    return ((Number)
-            page.evaluate(
-                "async () => {"
-                    + " const { getBoardHarbors } = await import('/js/board-state.js');"
-                    + " return getBoardHarbors().length;"
-                    + "}"))
+    return Objects.requireNonNull(
+            (Number)
+                page.evaluate(
+                    "async () => {"
+                        + " const { getBoardHarbors } = await import('/js/board-state.js');"
+                        + " return getBoardHarbors().length;"
+                        + "}"))
         .intValue();
   }
 

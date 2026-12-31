@@ -467,6 +467,77 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
 
   @Test
   @SuppressWarnings("unchecked")
+  void restoreBoardFromSnapshotRevertsAllEditsWhilePreservingLayoutCoordinates() {
+    openApp();
+
+    Map<String, Object> result =
+        (Map<String, Object>)
+            page.evaluate(
+                "async () => {"
+                    + " const { captureBoardSnapshot, restoreBoardFromSnapshot, computeBoardDiff } ="
+                    + "   await import('/js/board-state.js');"
+                    + " const board = {"
+                    + "   scenario: 'catan-3-4',"
+                    + "   seed: '77',"
+                    + "   orientation: 'pointy',"
+                    + "   hexRadius: 40,"
+                    + "   hexTiles: ["
+                    + "     { id: 1, terrain: 'FOREST', numberToken: 6, centerX: 100, centerY: 120 },"
+                    + "     { id: 2, terrain: 'DESERT', numberToken: null, centerX: 200, centerY: 120 }"
+                    + "   ],"
+                    + "   paths: ["
+                    + "     { id: 10, type: 'COASTAL', startIntersectionId: 1, endIntersectionId: 2, harbor: null },"
+                    + "     { id: 11, type: 'COASTAL', startIntersectionId: 2, endIntersectionId: 3, harbor: null }"
+                    + "   ],"
+                    + "   harbors: [{ id: 1, edgeId: 10, type: 'WOOD', intersectionIds: [1, 2] }]"
+                    + " };"
+                    + " board.paths[0].harbor = board.harbors[0];"
+                    + " const baseline = captureBoardSnapshot(board);"
+                    + " board.hexTiles[0].terrain = 'DESERT';"
+                    + " board.hexTiles[0].numberToken = null;"
+                    + " board.hexTiles[1].terrain = 'HILLS';"
+                    + " board.hexTiles[1].numberToken = 8;"
+                    + " board.paths[0].harbor = null;"
+                    + " board.harbors = [{ id: 5, edgeId: 11, type: 'ORE', intersectionIds: [2, 3] }];"
+                    + " board.paths[1].harbor = board.harbors[0];"
+                    + " board.orientation = 'flat';"
+                    + " board.hexRadius = 52;"
+                    + " board.hexTiles[0].centerX = 333;"
+                    + " board.hexTiles[0].centerY = 444;"
+                    + " restoreBoardFromSnapshot(board, baseline);"
+                    + " const diff = computeBoardDiff(baseline, board);"
+                    + " return {"
+                    + "   isModified: diff.isModified,"
+                    + "   tile1Terrain: board.hexTiles[0].terrain,"
+                    + "   tile1Token: board.hexTiles[0].numberToken,"
+                    + "   tile2Terrain: board.hexTiles[1].terrain,"
+                    + "   tile2Token: board.hexTiles[1].numberToken,"
+                    + "   harborCount: board.harbors.length,"
+                    + "   path10Harbor: board.paths[0].harbor?.type ?? null,"
+                    + "   path11Harbor: board.paths[1].harbor?.type ?? null,"
+                    + "   orientation: board.orientation,"
+                    + "   hexRadius: board.hexRadius,"
+                    + "   centerX: board.hexTiles[0].centerX,"
+                    + "   centerY: board.hexTiles[0].centerY"
+                    + " };"
+                    + "}");
+
+    assertEquals(Boolean.FALSE, result.get("isModified"));
+    assertEquals("FOREST", result.get("tile1Terrain"));
+    assertEquals(6, ((Number) result.get("tile1Token")).intValue());
+    assertEquals("DESERT", result.get("tile2Terrain"));
+    assertEquals(null, result.get("tile2Token"));
+    assertEquals(1, ((Number) result.get("harborCount")).intValue());
+    assertEquals("WOOD", result.get("path10Harbor"));
+    assertEquals(null, result.get("path11Harbor"));
+    assertEquals("flat", result.get("orientation"));
+    assertEquals(52, ((Number) result.get("hexRadius")).intValue());
+    assertEquals(333, ((Number) result.get("centerX")).intValue());
+    assertEquals(444, ((Number) result.get("centerY")).intValue());
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
   void cssThemeTokensLoadFromColorsCssWithoutMissingVariables() {
     List<String> consoleWarnings = new ArrayList<>();
     page.onConsoleMessage(
