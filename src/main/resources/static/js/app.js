@@ -1,6 +1,8 @@
 import { state, clearBaselineSnapshot } from "./board-state.js";
 import {
   dom,
+  getSelectedBoardGenerationRestrictions,
+  applyBoardGenerationRestrictionsToCheckboxes,
   parseSeedInput,
   generateRandomSeed,
   setSeedError,
@@ -27,7 +29,11 @@ import { scheduleFetch } from "./api.js";
 // ============================================================================
 
 /**
- * Applies optional `?scenario=` and `?seed=` URL query parameters on startup.
+ * Applies optional `?scenario=`, `?seed=`, and `?boardGenerationRestrictions=`
+ * URL query parameters on startup. When `?boardGenerationRestrictions` is
+ * present (including empty `?boardGenerationRestrictions=`), checkbox states
+ * are synchronized to the listed keys; when omitted, the HTML default checkbox
+ * states are preserved.
  */
 export function applyInitialUrlParams() {
   const params = new URLSearchParams(window.location.search);
@@ -44,6 +50,15 @@ export function applyInitialUrlParams() {
   }
   state.activeScenario = dom.scenarioSelect?.value || "catan-3-4";
 
+  if (params.has("boardGenerationRestrictions")) {
+    const urlRestrictions = params
+      .getAll("boardGenerationRestrictions")
+      .flatMap((value) => value.split(","));
+    applyBoardGenerationRestrictionsToCheckboxes(urlRestrictions);
+  }
+  state.activeBoardGenerationRestrictions =
+    getSelectedBoardGenerationRestrictions();
+
   const urlSeed = params.get("seed");
   if (urlSeed !== null && urlSeed.trim() !== "") {
     const parsed = parseSeedInput(urlSeed);
@@ -59,8 +74,9 @@ export function applyInitialUrlParams() {
 }
 
 /**
- * Validates any entered seed, commits the selected scenario, generates a fresh
- * seed when blank, and triggers an immediate board fetch.
+ * Validates any entered seed, commits the selected scenario and board
+ * generation restrictions, generates a fresh seed when blank, and triggers an
+ * immediate board fetch.
  */
 export function handleShuffleClick() {
   const parsed = parseSeedInput(dom.seedInput?.value ?? "");
@@ -73,6 +89,8 @@ export function handleShuffleClick() {
   setSeedError(null);
   clearBaselineSnapshot();
   state.activeScenario = dom.scenarioSelect?.value || state.activeScenario;
+  state.activeBoardGenerationRestrictions =
+    getSelectedBoardGenerationRestrictions();
   state.seed =
     parsed.seed !== null ? parsed.seed : generateRandomSeed(state.seed);
   scheduleFetch(0);

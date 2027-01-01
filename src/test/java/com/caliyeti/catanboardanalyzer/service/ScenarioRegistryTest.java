@@ -44,6 +44,7 @@ class ScenarioRegistryTest {
     assertEquals(18, registry.getNumberTokenPool(Scenario.CATAN_3_4).size());
     assertEquals(9, registry.getHarborPool(Scenario.CATAN_3_4).size());
     assertEquals(30, registry.getHarborSlotPathIds(Scenario.CATAN_3_4).size());
+    assertEquals(9, registry.getRecommendedHarborSlotPathIds(Scenario.CATAN_3_4).size());
 
     ScenarioPools expectedPools = registry.getExpectedPools(Scenario.CATAN_3_4);
     assertNotNull(expectedPools);
@@ -78,6 +79,7 @@ class ScenarioRegistryTest {
     assertEquals(28, registry.getNumberTokenPool(Scenario.CATAN_5_6).size());
     assertEquals(11, registry.getHarborPool(Scenario.CATAN_5_6).size());
     assertEquals(38, registry.getHarborSlotPathIds(Scenario.CATAN_5_6).size());
+    assertEquals(11, registry.getRecommendedHarborSlotPathIds(Scenario.CATAN_5_6).size());
 
     ScenarioPools expectedPools = registry.getExpectedPools(Scenario.CATAN_5_6);
     assertNotNull(expectedPools);
@@ -145,6 +147,41 @@ class ScenarioRegistryTest {
     for (int slotPathId : registry.getHarborSlotPathIds(scenario)) {
       assertTrue(coastalPathIds.contains(slotPathId));
       assertEquals(PathType.COASTAL, pathById.get(slotPathId).type());
+    }
+
+    // Recommended harbor slots are distinct COASTAL paths with zero shared intersections and
+    // at least 2 coastal edges of separation between consecutive harbors
+    var recommendedSlots = registry.getRecommendedHarborSlotPathIds(scenario);
+    assertEquals(registry.getHarborPool(scenario).size(), recommendedSlots.size());
+    assertEquals(recommendedSlots.size(), new HashSet<>(recommendedSlots).size());
+
+    Set<Integer> recommendedEndpoints = new HashSet<>();
+    for (int slotPathId : recommendedSlots) {
+      assertTrue(coastalPathIds.contains(slotPathId));
+      PathTopology slotPath = pathById.get(slotPathId);
+      assertEquals(PathType.COASTAL, slotPath.type());
+      assertTrue(
+          recommendedEndpoints.add(slotPath.startIntersectionId()),
+          "Recommended harbor slots must not share start intersection "
+              + slotPath.startIntersectionId());
+      assertTrue(
+          recommendedEndpoints.add(slotPath.endIntersectionId()),
+          "Recommended harbor slots must not share end intersection "
+              + slotPath.endIntersectionId());
+    }
+
+    Set<Integer> recommendedSlotSet = new HashSet<>(recommendedSlots);
+    for (PathTopology path : topology.paths()) {
+      if (path.type() == PathType.COASTAL && !recommendedSlotSet.contains(path.id())) {
+        boolean connectsTwoHarbors =
+            recommendedEndpoints.contains(path.startIntersectionId())
+                && recommendedEndpoints.contains(path.endIntersectionId());
+        assertTrue(
+            !connectsTwoHarbors,
+            "Coastal path #"
+                + path.id()
+                + " directly links two recommended harbors with only 1 edge separation");
+      }
     }
   }
 }

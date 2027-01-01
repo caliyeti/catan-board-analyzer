@@ -29,6 +29,10 @@
  */
 
 /**
+ * @typedef {'RECOMMENDED_HARBOR_PLACEMENT'} BoardGenerationRestriction
+ */
+
+/**
  * @typedef {BoardOrientation|'best-fit'} OrientationOption
  */
 
@@ -220,6 +224,7 @@
  * @typedef {Object} BoardSnapshot
  * @property {string} scenario
  * @property {string} seed
+ * @property {string[]} [boardGenerationRestrictions]
  * @property {Map<number, string>} terrains
  * @property {Map<number, number|null>} tokens
  * @property {Map<number, string>} harbors
@@ -277,6 +282,8 @@
  * @property {HTMLInputElement|null} seedInput
  * @property {HTMLButtonElement|null} seedClearBtn
  * @property {HTMLElement|null} seedError
+ * @property {HTMLDetailsElement|null} restrictionsSection
+ * @property {NodeListOf<HTMLInputElement>} boardGenerationRestrictionCheckboxes
  * @property {HTMLElement|null} activeSeedValue
  * @property {HTMLButtonElement|null} copySeedBtn
  * @property {HTMLButtonElement|null} shuffleBtn
@@ -312,6 +319,7 @@
  * @property {Map<number, Path>} pathMap
  * @property {Map<number, Harbor>} harborMap
  * @property {string|null} activeScenario
+ * @property {string[]} activeBoardGenerationRestrictions
  * @property {string} seed
  * @property {BoardSnapshot|null} baselineSnapshot
  * @property {boolean} isModified

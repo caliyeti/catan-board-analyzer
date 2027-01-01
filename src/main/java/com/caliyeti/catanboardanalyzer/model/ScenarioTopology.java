@@ -29,8 +29,13 @@ public record ScenarioTopology(
     /**
      * Static topology descriptor for a single hex tile and its six ordered corner intersections.
      *
+     * <p>Corner indices {@code 0..5} follow the canonical pointy-top hexagon clockwise starting at
+     * top-right ({@code -30°}), with canonical edge {@code i} connecting corner {@code i} to
+     * {@code (i + 1) % 6}.
+     *
      * @param id unique 1-based hex tile ID
-     * @param intersectionIds immutable list of six ordered corner intersection IDs
+     * @param intersectionIds immutable list of six ordered canonical pointy-top corner intersection
+     *     IDs
      */
     public record HexTileTopology(
         int id,

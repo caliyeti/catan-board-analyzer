@@ -907,6 +907,41 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
     assertEquals(expectedIds, actualIds);
   }
 
+  @Test
+  void normalizeBoardGenerationRestrictionsAndEqualityHandleCaseDuplicatesAndOrder() {
+    openApp();
+
+    Map<String, Object> result =
+        evalMap(
+            "async () => {"
+                + " const { normalizeBoardGenerationRestrictions,"
+                + "   boardGenerationRestrictionsEqual } = await import('/js/board-state.js');"
+                + " return {"
+                + "   nullList: normalizeBoardGenerationRestrictions(null),"
+                + "   cleaned: normalizeBoardGenerationRestrictions(["
+                + "     '  recommended_harbor_placement ',"
+                + "     '',"
+                + "     'NO_ADJACENT_HARBORS',"
+                + "     'RECOMMENDED_HARBOR_PLACEMENT'"
+                + "   ]),"
+                + "   sameOrderIndependent: boardGenerationRestrictionsEqual("
+                + "     ['RECOMMENDED_HARBOR_PLACEMENT', 'NO_ADJACENT_HARBORS'],"
+                + "     ['no_adjacent_harbors', 'recommended_harbor_placement']"
+                + "   ),"
+                + "   different: boardGenerationRestrictionsEqual(['RECOMMENDED_HARBOR_PLACEMENT'], []),"
+                + "   bothEmpty: boardGenerationRestrictionsEqual([], null)"
+                + " };"
+                + "}");
+
+    assertEquals(List.of(), requireList(result, "nullList"));
+    assertEquals(
+        List.of("NO_ADJACENT_HARBORS", "RECOMMENDED_HARBOR_PLACEMENT"),
+        requireList(result, "cleaned"));
+    assertEquals(Boolean.TRUE, result.get("sameOrderIndependent"));
+    assertEquals(Boolean.FALSE, result.get("different"));
+    assertEquals(Boolean.TRUE, result.get("bothEmpty"));
+  }
+
   @SuppressWarnings("unchecked")
   private Map<String, Object> evalMap(String expression) {
     return Objects.requireNonNull((Map<String, Object>) page.evaluate(expression));

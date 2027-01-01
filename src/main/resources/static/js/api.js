@@ -3,6 +3,8 @@ import {
   captureBoardSnapshot,
   captureBoardOverrides,
   applyBoardOverrides,
+  normalizeBoardGenerationRestrictions,
+  boardGenerationRestrictionsEqual,
   getBoardHexSeed,
   rebuildLookupMaps,
   getSelectedHexTile,
@@ -30,13 +32,14 @@ let debounceTimer = null;
 let activeController = null;
 
 /**
- * Synchronizes the browser URL query parameters (`scenario` and `seed`) without
- * pushing extra history entries.
+ * Synchronizes the browser URL query parameters (`scenario`, `seed`, and active
+ * `boardGenerationRestrictions`) without pushing extra history entries.
  *
  * @param {string} scenario
  * @param {string} seed
+ * @param {Iterable<string>} [boardGenerationRestrictions]
  */
-export function syncUrlParams(scenario, seed) {
+export function syncUrlParams(scenario, seed, boardGenerationRestrictions) {
   if (typeof window === "undefined" || !window.history?.replaceState) return;
   try {
     const url = new URL(window.location.href);
@@ -45,6 +48,15 @@ export function syncUrlParams(scenario, seed) {
     }
     if (seed) {
       url.searchParams.set("seed", seed);
+    }
+    if (boardGenerationRestrictions != null) {
+      const normalized = normalizeBoardGenerationRestrictions(
+        boardGenerationRestrictions
+      );
+      url.searchParams.set(
+        "boardGenerationRestrictions",
+        normalized.join(",")
+      );
     }
     window.history.replaceState(null, "", url.toString());
   } catch (err) {
@@ -70,6 +82,10 @@ export async function fetchAndRenderGrid() {
   const selectedOrientation = dom.orientationSelect?.value || "best-fit";
   const scenario =
     state.activeScenario || dom.scenarioSelect?.value || "catan-3-4";
+  const activeBoardGenerationRestrictions =
+    normalizeBoardGenerationRestrictions(
+      state.activeBoardGenerationRestrictions
+    );
   const orientation = resolveOrientation(
     selectedOrientation,
     width,
@@ -94,6 +110,12 @@ export async function fetchAndRenderGrid() {
     canvasHeight: String(height),
     seed: String(state.seed),
   });
+  if (activeBoardGenerationRestrictions.length > 0) {
+    params.set(
+      "boardGenerationRestrictions",
+      activeBoardGenerationRestrictions.join(",")
+    );
+  }
 
   try {
     if (dom.statusText) {
@@ -116,13 +138,20 @@ export async function fetchAndRenderGrid() {
       state.baselineSnapshot !== null &&
       state.boardData !== null &&
       state.baselineSnapshot.scenario === String(freshBoard.scenario ?? "") &&
-      state.baselineSnapshot.seed === String(freshBoard.seed ?? "");
+      state.baselineSnapshot.seed === String(freshBoard.seed ?? "") &&
+      boardGenerationRestrictionsEqual(
+        state.baselineSnapshot.boardGenerationRestrictions,
+        activeBoardGenerationRestrictions
+      );
 
     if (sameGeneratedBoard) {
       const overrides = captureBoardOverrides(state.boardData);
       applyBoardOverrides(freshBoard, overrides);
     } else {
-      state.baselineSnapshot = captureBoardSnapshot(freshBoard);
+      state.baselineSnapshot = captureBoardSnapshot(
+        freshBoard,
+        activeBoardGenerationRestrictions
+      );
     }
 
     state.boardData = freshBoard;
@@ -152,7 +181,7 @@ export async function fetchAndRenderGrid() {
     const seedLabel = seed !== null ? `${seed}` : "";
 
     updateActiveSeedDisplay(seedLabel);
-    syncUrlParams(scenario, seedLabel);
+    syncUrlParams(scenario, seedLabel, activeBoardGenerationRestrictions);
     updateModifiedIndicator();
   } catch (err) {
     if (err.name !== "AbortError") {
