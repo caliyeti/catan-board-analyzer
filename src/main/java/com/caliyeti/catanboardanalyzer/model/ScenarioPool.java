@@ -79,13 +79,12 @@ public record ScenarioPool(
 
         List<String> terrains = new ArrayList<>(terrainPool);
         List<Integer> tokens = new ArrayList<>(numberTokenPool);
-        List<HarborType> harbors = new ArrayList<>(harborPool);
-        List<Integer> availableHarborSlots = new ArrayList<>(harborSlotPathIds);
 
         Collections.shuffle(terrains, random);
         Collections.shuffle(tokens, random);
-        Collections.shuffle(harbors, random);
-        Collections.shuffle(availableHarborSlots, random);
+
+        Map<Integer, HarborType> assignedHarbors =
+                shuffleHarbors(harborSlotPathIds, harborPool, random);
 
         Map<Integer, String> assignedTerrains = new LinkedHashMap<>();
         Map<Integer, Integer> assignedTokens = new LinkedHashMap<>();
@@ -101,11 +100,6 @@ public record ScenarioPool(
             }
         }
 
-        Map<Integer, HarborType> assignedHarbors = new LinkedHashMap<>();
-        for (int i = 0; i < availableHarborSlots.size() && i < harbors.size(); i++) {
-            assignedHarbors.put(availableHarborSlots.get(i), harbors.get(i));
-        }
-
         return new ScenarioPool(
                 scenarioId,
                 seed,
@@ -113,5 +107,55 @@ public record ScenarioPool(
                 assignedTokens,
                 assignedHarbors
         );
+    }
+
+    /**
+     * Deterministically shuffles terrains and number tokens across {@code tileIds} using
+     * {@link Random} seeded with {@code seed}, leaving harbor assignments empty so harbor
+     * placement can be generated independently.
+     *
+     * @param scenarioId canonical scenario identifier key
+     * @param seed random seed for deterministic terrain and token shuffling
+     * @param tileIds ordered list of hex tile IDs to assign terrains and tokens to
+     * @param terrainPool multiset of terrain names matching the scenario's tile count
+     * @param numberTokenPool multiset of dice-roll numbers assigned to non-desert tiles
+     * @return immutable {@link ScenarioPool} holding shuffled terrains and tokens with empty
+     *     {@link #pathHarbors()}
+     */
+    public static ScenarioPool shuffleTiles(
+            String scenarioId,
+            long seed,
+            List<Integer> tileIds,
+            List<String> terrainPool,
+            List<Integer> numberTokenPool
+    ) {
+        return shuffle(scenarioId, seed, tileIds, terrainPool, numberTokenPool, List.of(), List.of());
+    }
+
+    /**
+     * Deterministically shuffles harbor types and candidate coastal slots using the provided
+     * {@link Random} instance.
+     *
+     * @param harborSlotPathIds candidate coastal path IDs eligible to receive harbors
+     * @param harborPool multiset of {@link HarborType} values to place on coastal slots
+     * @param random deterministic random source controlling both type and slot order
+     * @return immutable map from coastal path ID to assigned {@link HarborType}
+     */
+    public static Map<Integer, HarborType> shuffleHarbors(
+            List<Integer> harborSlotPathIds,
+            List<HarborType> harborPool,
+            Random random
+    ) {
+        List<HarborType> harbors = new ArrayList<>(harborPool);
+        List<Integer> availableHarborSlots = new ArrayList<>(harborSlotPathIds);
+
+        Collections.shuffle(harbors, random);
+        Collections.shuffle(availableHarborSlots, random);
+
+        Map<Integer, HarborType> assignedHarbors = new LinkedHashMap<>();
+        for (int i = 0; i < availableHarborSlots.size() && i < harbors.size(); i++) {
+            assignedHarbors.put(availableHarborSlots.get(i), harbors.get(i));
+        }
+        return Map.copyOf(assignedHarbors);
     }
 }

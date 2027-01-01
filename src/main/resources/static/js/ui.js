@@ -3,6 +3,7 @@ import {
   clearSelection,
   computeBoardDiff,
   computePoolDiff,
+  normalizeBoardGenerationRestrictions,
   restoreTerrainsFromSnapshot,
   restoreTokensFromSnapshot,
   restoreHarborsFromSnapshot,
@@ -58,6 +59,12 @@ export const dom = {
     document.getElementById("seed-clear-btn")
   ),
   seedError: document.getElementById("seed-error"),
+  restrictionsSection: /** @type {HTMLDetailsElement|null} */ (
+    document.getElementById("restrictions-section")
+  ),
+  boardGenerationRestrictionCheckboxes: document.querySelectorAll(
+    ".board-generation-restriction-checkbox"
+  ),
   activeSeedValue: document.getElementById("active-seed-value"),
   copySeedBtn: /** @type {HTMLButtonElement|null} */ (
     document.getElementById("copy-seed-btn")
@@ -120,6 +127,41 @@ export const MAX_SEED_LENGTH = 128;
 
 /** @type {number|null} */
 let copyResetTimer = null;
+
+/**
+ * Collects all currently checked `.board-generation-restriction-checkbox`
+ * values as a sorted, deduplicated list of {@link BoardGenerationRestriction}
+ * keys.
+ *
+ * @returns {string[]}
+ */
+export function getSelectedBoardGenerationRestrictions() {
+  const enabled = [];
+  dom.boardGenerationRestrictionCheckboxes.forEach((checkbox) => {
+    const key = checkbox.dataset.boardGenerationRestriction;
+    if (checkbox.checked && key) {
+      enabled.push(key);
+    }
+  });
+  return normalizeBoardGenerationRestrictions(enabled);
+}
+
+/**
+ * Synchronizes every `.board-generation-restriction-checkbox` element's checked
+ * state to match the provided list of enabled {@link BoardGenerationRestriction}
+ * keys.
+ *
+ * @param {Iterable<string>|null|undefined} restrictions
+ */
+export function applyBoardGenerationRestrictionsToCheckboxes(restrictions) {
+  const enabledSet = new Set(normalizeBoardGenerationRestrictions(restrictions));
+  dom.boardGenerationRestrictionCheckboxes.forEach((checkbox) => {
+    const key = (checkbox.dataset.boardGenerationRestriction || "")
+      .trim()
+      .toUpperCase();
+    checkbox.checked = Boolean(key) && enabledSet.has(key);
+  });
+}
 
 /**
  * Validates and normalizes a raw seed input string (numeric or arbitrary text)

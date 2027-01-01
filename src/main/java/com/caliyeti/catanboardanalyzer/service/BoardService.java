@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
 
 /**
  * Service that orchestrates the 4-stage Catan board generation pipeline:
@@ -26,6 +28,13 @@ import java.util.Map;
  */
 @Service
 public class BoardService {
+
+    /**
+     * Golden-ratio Weyl constant mixed into the board seed to derive an independent deterministic
+     * RNG stream for harbor placement so future terrain/token restriction solvers cannot perturb
+     * harbor assignments.
+     */
+    private static final long HARBOR_SEED_SALT = 0x9E3779B97F4A7C15L;
 
     private final ScenarioRegistry scenarioRegistry;
 
@@ -66,13 +75,50 @@ public class BoardService {
                 hexRadius,
                 canvasWidth,
                 canvasHeight,
-                Long.toString(seed)
+                Long.toString(seed),
+                BoardGenerationRestrictions.NONE
         );
     }
 
     /**
      * Generates a complete immutable {@link Board} for the specified scenario, orientation,
-     * geometry, and optional numeric or named string seed.
+     * geometry, deterministic numeric random seed, and generation restrictions.
+     *
+     * @param orientation hex orientation ({@code "pointy"} or {@code "flat"})
+     * @param scenarioKey scenario key (for example {@code "catan-3-4"} or {@code "catan-5-6"})
+     * @param hexRadius outer radius of each hexagon in pixels
+     * @param canvasWidth target canvas width in pixels
+     * @param canvasHeight target canvas height in pixels
+     * @param seed deterministic numeric seed controlling terrain, number-token, and harbor
+     *     shuffling
+     * @param restrictions optional generation constraints ({@code null} is treated as
+     *     {@link BoardGenerationRestrictions#NONE})
+     * @return assembled {@link Board} DTO ready for JSON serialization
+     * @throws IllegalArgumentException if {@code scenarioKey} is not a supported {@link Scenario}
+     */
+    public Board generateBoard(
+            String orientation,
+            String scenarioKey,
+            double hexRadius,
+            double canvasWidth,
+            double canvasHeight,
+            long seed,
+            BoardGenerationRestrictions restrictions
+    ) {
+        return generateBoard(
+                orientation,
+                scenarioKey,
+                hexRadius,
+                canvasWidth,
+                canvasHeight,
+                Long.toString(seed),
+                restrictions
+        );
+    }
+
+    /**
+     * Generates a complete immutable {@link Board} for the specified scenario, orientation,
+     * geometry, and optional numeric or named string seed with no active generation restrictions.
      *
      * @param orientation hex orientation ({@code "pointy"} or {@code "flat"})
      * @param scenarioKey scenario key (for example {@code "catan-3-4"} or {@code "catan-5-6"})
@@ -93,13 +139,51 @@ public class BoardService {
             double canvasHeight,
             String seed
     ) {
+        return generateBoard(
+                orientation,
+                scenarioKey,
+                hexRadius,
+                canvasWidth,
+                canvasHeight,
+                seed,
+                BoardGenerationRestrictions.NONE
+        );
+    }
+
+    /**
+     * Generates a complete immutable {@link Board} for the specified scenario, orientation,
+     * geometry, optional numeric or named string seed, and generation restrictions.
+     *
+     * @param orientation hex orientation ({@code "pointy"} or {@code "flat"})
+     * @param scenarioKey scenario key (for example {@code "catan-3-4"} or {@code "catan-5-6"})
+     * @param hexRadius outer radius of each hexagon in pixels
+     * @param canvasWidth target canvas width in pixels
+     * @param canvasHeight target canvas height in pixels
+     * @param seed optional seed string (numeric {@code Long} or arbitrary text; generates a random
+     *     seed when {@code null} or blank)
+     * @param restrictions optional generation constraints ({@code null} is treated as
+     *     {@link BoardGenerationRestrictions#NONE})
+     * @return assembled {@link Board} DTO ready for JSON serialization
+     * @throws IllegalArgumentException if {@code scenarioKey} is unsupported or {@code seed}
+     *     exceeds {@link SeedResolver#MAX_SEED_LENGTH} characters
+     */
+    public Board generateBoard(
+            String orientation,
+            String scenarioKey,
+            double hexRadius,
+            double canvasWidth,
+            double canvasHeight,
+            String seed,
+            BoardGenerationRestrictions restrictions
+    ) {
         Scenario scenario = Scenario.fromKey(scenarioKey);
         SeedResolver.ResolvedSeed resolvedSeed = SeedResolver.resolve(seed);
+        BoardGenerationRestrictions activeRestrictions =
+                restrictions == null ? BoardGenerationRestrictions.NONE : restrictions;
 
         // 1. Static Topology (cached once per scenario — IDs & adjacencies never change)
         ScenarioTopology topology = scenarioRegistry.getTopology(scenario);
         Map<Integer, AxialCoord> tileAxialCoords = scenarioRegistry.getAxialCoords(scenario);
-        List<Integer> harborSlotPathIds = scenarioRegistry.getHarborSlotPathIds(scenario);
 
         // 2. Map Layout (recomputed only from orientation, hexRadius, and canvas size)
         Map<Integer, List<Integer>> tileIntersectionIds = new LinkedHashMap<>();
@@ -119,24 +203,24 @@ public class BoardService {
                 tileIntersectionIds
         );
 
-        // 3. Resource Pool Allocation (shuffled independently via resolved 64-bit seed)
-        ScenarioPool pool = ScenarioPool.shuffle(
+        // 3. Resource Pool Allocation (deterministic per scenario + seed + restrictions)
+        ScenarioPool tilePool = ScenarioPool.shuffleTiles(
                 scenario.key(),
                 resolvedSeed.numericSeed(),
                 tileIds,
                 scenarioRegistry.getTerrainPool(scenario),
-                scenarioRegistry.getNumberTokenPool(scenario),
-                harborSlotPathIds,
-                scenarioRegistry.getHarborPool(scenario)
+                scenarioRegistry.getNumberTokenPool(scenario)
         );
+        Map<Integer, ScenarioPool.HarborType> pathHarbors =
+                generateHarbors(scenario, activeRestrictions, resolvedSeed.numericSeed());
 
         // 4. Assemble final Board DTOs
         List<HexTile> hexTiles = new ArrayList<>(topology.hexTiles().size());
         for (HexTileTopology t : topology.hexTiles()) {
             AxialCoord axialCoord = layout.tileAxialCoords().get(t.id());
             Point2D center = layout.tileCenters().get(t.id());
-            Terrain terrain = Terrain.valueOf(pool.tileTerrains().get(t.id()));
-            Integer numberToken = pool.tileNumberTokens().get(t.id()); // null for DESERT
+            Terrain terrain = Terrain.valueOf(tilePool.tileTerrains().get(t.id()));
+            Integer numberToken = tilePool.tileNumberTokens().get(t.id()); // null for DESERT
 
             hexTiles.add(new HexTile(
                     t.id(),
@@ -163,12 +247,12 @@ public class BoardService {
             ));
         }
 
-        List<Harbor> harbors = new ArrayList<>(pool.pathHarbors().size());
+        List<Harbor> harbors = new ArrayList<>(pathHarbors.size());
         Map<Integer, Harbor> harborByPathId = new LinkedHashMap<>();
         int nextHarborId = 1;
 
         for (PathTopology p : topology.paths()) {
-            ScenarioPool.HarborType harborType = pool.pathHarbors().get(p.id());
+            ScenarioPool.HarborType harborType = pathHarbors.get(p.id());
             if (harborType != null) {
                 Harbor harbor = new Harbor(
                         nextHarborId++,
@@ -206,5 +290,37 @@ public class BoardService {
                 paths,
                 scenarioRegistry.getExpectedPools(scenario)
         );
+    }
+
+    /**
+     * Deterministically generates coastal harbor placements ({@code pathId -> HarborType}) for the
+     * specified scenario, generation restrictions, and 64-bit seed.
+     *
+     * <p>Centralizing harbor placement here keeps full board generation and future harbor-only
+     * shuffles aligned as new scenarios and harbor restrictions are added.
+     *
+     * @param scenario target scenario (must not be {@code null})
+     * @param restrictions optional generation constraints ({@code null} is treated as
+     *     {@link BoardGenerationRestrictions#NONE})
+     * @param seed deterministic 64-bit seed controlling harbor slot and type assignment
+     * @return immutable map from coastal path ID to assigned {@link ScenarioPool.HarborType}
+     */
+    public Map<Integer, ScenarioPool.HarborType> generateHarbors(
+            Scenario scenario,
+            BoardGenerationRestrictions restrictions,
+            long seed
+    ) {
+        Objects.requireNonNull(scenario, "scenario must not be null");
+        BoardGenerationRestrictions activeRestrictions =
+                restrictions == null ? BoardGenerationRestrictions.NONE : restrictions;
+
+        List<Integer> candidateSlotPathIds =
+                activeRestrictions.isEnabled(BoardGenerationRestriction.RECOMMENDED_HARBOR_PLACEMENT)
+                        ? scenarioRegistry.getRecommendedHarborSlotPathIds(scenario)
+                        : scenarioRegistry.getHarborSlotPathIds(scenario);
+        List<ScenarioPool.HarborType> harborPool = scenarioRegistry.getHarborPool(scenario);
+
+        Random harborRandom = new Random(seed ^ HARBOR_SEED_SALT);
+        return ScenarioPool.shuffleHarbors(candidateSlotPathIds, harborPool, harborRandom);
     }
 }

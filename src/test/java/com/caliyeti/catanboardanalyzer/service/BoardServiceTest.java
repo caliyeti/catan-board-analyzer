@@ -7,13 +7,18 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.caliyeti.catanboardanalyzer.model.Board;
+import com.caliyeti.catanboardanalyzer.model.BoardGenerationRestriction;
+import com.caliyeti.catanboardanalyzer.model.BoardGenerationRestrictions;
 import com.caliyeti.catanboardanalyzer.model.Harbor;
 import com.caliyeti.catanboardanalyzer.model.HexTile;
 import com.caliyeti.catanboardanalyzer.model.Path;
 import com.caliyeti.catanboardanalyzer.model.PathType;
+import com.caliyeti.catanboardanalyzer.model.Scenario;
 import com.caliyeti.catanboardanalyzer.model.Terrain;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -22,7 +27,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class BoardServiceTest {
 
-  private final BoardService boardService = new BoardService(new ScenarioRegistry());
+  private final ScenarioRegistry scenarioRegistry = new ScenarioRegistry();
+  private final BoardService boardService = new BoardService(scenarioRegistry);
 
   @ParameterizedTest
   @CsvSource({
@@ -122,5 +128,110 @@ class BoardServiceTest {
         boardService.generateBoard("pointy", "catan-3-4", 38.0, 800.0, 600.0, "friday-night");
     assertEquals(namedFirst, namedSecond);
     assertEquals("friday-night", namedFirst.seed());
+  }
+
+  @ParameterizedTest
+  @CsvSource({"catan-3-4, 9", "catan-5-6, 11"})
+  void generateBoardRespectsRecommendedHarborPlacementAndDeterminism(
+      String scenarioKey, int expectedHarbors) {
+    Scenario scenario = Scenario.fromKey(scenarioKey);
+    Set<Integer> recommendedSlots =
+        Set.copyOf(scenarioRegistry.getRecommendedHarborSlotPathIds(scenario));
+    BoardGenerationRestrictions recommendedRestrictions =
+        BoardGenerationRestrictions.of(BoardGenerationRestriction.RECOMMENDED_HARBOR_PLACEMENT);
+
+    for (long seed : List.of(1L, 42L, 777L, 99999L)) {
+      Board recommendedFirst =
+          boardService.generateBoard(
+              "pointy", scenarioKey, 38.0, 800.0, 600.0, seed, recommendedRestrictions);
+      Board recommendedSecond =
+          boardService.generateBoard(
+              "pointy",
+              scenarioKey,
+              38.0,
+              800.0,
+              600.0,
+              Long.toString(seed),
+              recommendedRestrictions);
+      assertEquals(recommendedFirst, recommendedSecond);
+      assertEquals(expectedHarbors, recommendedFirst.harbors().size());
+
+      Set<Integer> placedEdges =
+          recommendedFirst.harbors().stream().map(Harbor::edgeId).collect(Collectors.toSet());
+      assertEquals(recommendedSlots, placedEdges);
+
+      Set<Integer> usedIntersections = new HashSet<>();
+      for (Harbor harbor : recommendedFirst.harbors()) {
+        for (int intersectionId : harbor.intersectionIds()) {
+          assertTrue(
+              usedIntersections.add(intersectionId),
+              "Recommended harbors must not share intersection " + intersectionId);
+        }
+      }
+
+      // NONE / null restrictions match the backward-compatible 6-arg overload and preserve
+      // identical terrains and number tokens for the same seed
+      Board unconstrained =
+          boardService.generateBoard(
+              "pointy", scenarioKey, 38.0, 800.0, 600.0, seed, BoardGenerationRestrictions.NONE);
+      Board nullRestrictions =
+          boardService.generateBoard(
+              "pointy", scenarioKey, 38.0, 800.0, 600.0, seed, (BoardGenerationRestrictions) null);
+      Board defaultOverload =
+          boardService.generateBoard("pointy", scenarioKey, 38.0, 800.0, 600.0, seed);
+      assertEquals(defaultOverload, unconstrained);
+      assertEquals(defaultOverload, nullRestrictions);
+      assertEquals(recommendedFirst.hexTiles(), unconstrained.hexTiles());
+    }
+
+    // Across seeds, unconstrained placement uses coastal slots outside the recommended set
+    boolean placedOutsideRecommended = false;
+    for (long seed = 1L; seed <= 25L; seed++) {
+      Board unconstrained =
+          boardService.generateBoard(
+              "pointy", scenarioKey, 38.0, 800.0, 600.0, seed, BoardGenerationRestrictions.NONE);
+      if (unconstrained.harbors().stream().anyMatch(h -> !recommendedSlots.contains(h.edgeId()))) {
+        placedOutsideRecommended = true;
+        break;
+      }
+    }
+    assertTrue(
+        placedOutsideRecommended,
+        "Unconstrained harbor placement should place harbors across all coastal edges");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"catan-3-4, 9", "catan-5-6, 11"})
+  void generateHarborsIsDeterministicPerScenarioRestrictionsAndSeed(
+      String scenarioKey, int expectedHarbors) {
+    Scenario scenario = Scenario.fromKey(scenarioKey);
+    BoardGenerationRestrictions recommended =
+        BoardGenerationRestrictions.of(BoardGenerationRestriction.RECOMMENDED_HARBOR_PLACEMENT);
+
+    var first = boardService.generateHarbors(scenario, recommended, 12345L);
+    var second = boardService.generateHarbors(scenario, recommended, 12345L);
+    assertEquals(first, second);
+    assertEquals(expectedHarbors, first.size());
+    assertEquals(
+        Set.copyOf(scenarioRegistry.getRecommendedHarborSlotPathIds(scenario)), first.keySet());
+
+    var unrestrictedNone =
+        boardService.generateHarbors(scenario, BoardGenerationRestrictions.NONE, 12345L);
+    var unrestrictedNull = boardService.generateHarbors(scenario, null, 12345L);
+    assertEquals(unrestrictedNone, unrestrictedNull);
+    assertEquals(expectedHarbors, unrestrictedNone.size());
+    assertTrue(
+        Set.copyOf(scenarioRegistry.getHarborSlotPathIds(scenario))
+            .containsAll(unrestrictedNone.keySet()));
+
+    // BoardService.generateBoard uses the exact same harbor placements as generateHarbors
+    Board board = boardService.generateBoard("pointy", scenarioKey, 38.0, 800.0, 600.0, 12345L, recommended);
+    Map<Integer, String> boardHarbors =
+        board.harbors().stream()
+            .collect(Collectors.toMap(Harbor::edgeId, h -> h.type().name()));
+    Map<Integer, String> expectedHarborMap =
+        first.entrySet().stream()
+            .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().name()));
+    assertEquals(expectedHarborMap, boardHarbors);
   }
 }

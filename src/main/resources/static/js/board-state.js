@@ -11,6 +11,7 @@ export const state = {
   pathMap: new Map(),
   harborMap: new Map(),
   activeScenario: null,
+  activeBoardGenerationRestrictions: [],
   seed: String(Date.now()),
   baselineSnapshot: null,
   isModified: false,
@@ -82,13 +83,52 @@ export function clearBaselineSnapshot() {
 }
 
 /**
+ * Normalizes a list or set of board generation restriction keys by trimming,
+ * uppercasing, deduplicating, dropping blanks, and sorting alphabetically.
+ *
+ * @param {Iterable<string>|null|undefined} restrictions
+ * @returns {string[]}
+ */
+export function normalizeBoardGenerationRestrictions(restrictions) {
+  if (!restrictions) return [];
+  const normalized = new Set();
+  for (const item of restrictions) {
+    if (typeof item !== "string") continue;
+    const key = item.trim().toUpperCase();
+    if (key) {
+      normalized.add(key);
+    }
+  }
+  return [...normalized].sort();
+}
+
+/**
+ * Returns `true` when two board generation restriction lists represent the
+ * exact same set of enabled {@link BoardGenerationRestriction} keys.
+ *
+ * @param {Iterable<string>|null|undefined} first
+ * @param {Iterable<string>|null|undefined} second
+ * @returns {boolean}
+ */
+export function boardGenerationRestrictionsEqual(first, second) {
+  const a = normalizeBoardGenerationRestrictions(first);
+  const b = normalizeBoardGenerationRestrictions(second);
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+/**
  * Captures a coordinate-independent snapshot of a board's terrains, number
  * tokens, and coastal harbor assignments (keyed by coastal path `edgeId`).
  *
  * @param {BoardData|null|undefined} boardData
+ * @param {Iterable<string>} [boardGenerationRestrictions]
  * @returns {BoardSnapshot|null}
  */
-export function captureBoardSnapshot(boardData) {
+export function captureBoardSnapshot(boardData, boardGenerationRestrictions) {
   if (!boardData) return null;
 
   const terrains = new Map();
@@ -103,13 +143,20 @@ export function captureBoardSnapshot(boardData) {
     harbors.set(harbor.edgeId, harbor.type);
   }
 
-  return {
+  /** @type {BoardSnapshot} */
+  const snapshot = {
     scenario: String(boardData.scenario ?? ""),
     seed: String(boardData.seed ?? ""),
     terrains,
     tokens,
     harbors,
   };
+  if (boardGenerationRestrictions != null) {
+    snapshot.boardGenerationRestrictions = normalizeBoardGenerationRestrictions(
+      boardGenerationRestrictions
+    );
+  }
+  return snapshot;
 }
 
 /**

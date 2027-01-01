@@ -910,7 +910,10 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         resp -> resp.url().contains("/api/board") && resp.status() == 200,
         () -> page.locator("#shuffle-btn").click());
     page.waitForFunction(
-        "() => !(document.getElementById('status-text')?.textContent || '').includes('Modified')");
+        "() => {"
+            + " const t = document.getElementById('status-text')?.textContent || '';"
+            + " return t.startsWith('Seed:') && !t.includes('Modified');"
+            + "}");
     assertFalse(modifiedBadge.isVisible());
     assertFalse(textOf(statusText).contains("Modified"));
   }
@@ -1586,6 +1589,141 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
         "5/5", textOf(page.locator(".harbor-btn[data-harbor='GENERIC'] .palette-count")).trim());
     assertEquals(
         "2/2", textOf(page.locator(".harbor-btn[data-harbor='SHEEP'] .palette-count")).trim());
+  }
+
+  @Test
+  void restrictionsSectionTogglesRecommendedHarborPlacementAndStagesUntilGenerate() {
+    openApp();
+
+    Locator generationGroup = page.locator("#board-generation-group");
+    Locator restrictionsSection = generationGroup.locator("#restrictions-section");
+    Locator recommendedCheckbox = restrictionsSection.locator("#recommended-harbors-checkbox");
+
+    // 1. Restrictions section sits inside Generate New Board, expanded by default, with
+    //    Recommended harbor placement checked and zero shared harbor intersections
+    assertTrue(restrictionsSection.isVisible());
+    assertEquals(Boolean.TRUE, restrictionsSection.evaluate("el => el.open"));
+    assertTrue(recommendedCheckbox.isVisible());
+    assertTrue(recommendedCheckbox.isChecked());
+    assertEquals(
+        "RECOMMENDED_HARBOR_PLACEMENT",
+        page.evaluate(
+            "() => new URLSearchParams(window.location.search).get('boardGenerationRestrictions')"));
+    assertZeroSharedHarborIntersections(9);
+
+    // 2. Toggling the checkbox stages the change without calling /api/board until Generate New Board
+    String initialHarbors = getBoardHarborSignature();
+    List<String> stagedRequests = new ArrayList<>();
+    page.onRequest(
+        req -> {
+          if (req.url().contains("/api/board")) {
+            stagedRequests.add(req.url());
+          }
+        });
+
+    recommendedCheckbox.uncheck();
+    page.waitForTimeout(150);
+    assertFalse(recommendedCheckbox.isChecked());
+    assertTrue(
+        stagedRequests.isEmpty(),
+        () -> "Toggling a restriction alone must not trigger /api/board: " + stagedRequests);
+    assertEquals(initialHarbors, getBoardHarborSignature());
+
+    // Orientation switch preserves the committed RECOMMENDED_HARBOR_PLACEMENT restriction
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("orientation=flat")
+                && resp.url().contains("boardGenerationRestrictions=RECOMMENDED_HARBOR_PLACEMENT")
+                && resp.status() == 200,
+        () -> page.selectOption("#orientation-select", "flat"));
+    assertEquals(initialHarbors, getBoardHarborSignature());
+
+    // 3. Clicking Generate New Board with seed=42 and checkbox unchecked omits param
+    page.locator("#seed-input").fill("42");
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("seed=42")
+                && !resp.url().contains("boardGenerationRestrictions=")
+                && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "() => new URLSearchParams(window.location.search)"
+            + ".get('boardGenerationRestrictions') === ''");
+    String unconstrainedHarbors42 = getBoardHarborSignature();
+
+    // 4. Re-checking Recommended harbor placement with the same seed=42 sends
+    //    boardGenerationRestrictions=RECOMMENDED_HARBOR_PLACEMENT with zero shared intersections
+    recommendedCheckbox.check();
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("seed=42")
+                && resp.url().contains("boardGenerationRestrictions=RECOMMENDED_HARBOR_PLACEMENT")
+                && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "() => new URLSearchParams(window.location.search).get('boardGenerationRestrictions')"
+            + " === 'RECOMMENDED_HARBOR_PLACEMENT'");
+    assertZeroSharedHarborIntersections(9);
+    String recommendedHarbors42 = getBoardHarborSignature();
+    assertNotEquals(unconstrainedHarbors42, recommendedHarbors42);
+
+    // 5. Generate catan-5-6 with Recommended harbor placement -> 11 harbors, zero shared vertices
+    page.selectOption("#scenario-select", "catan-5-6");
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("scenario=catan-5-6")
+                && resp.url().contains("boardGenerationRestrictions=RECOMMENDED_HARBOR_PLACEMENT")
+                && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "() => (document.getElementById('status-text')?.textContent || '')"
+            + ".includes('30 HexTiles, 109 paths')");
+    assertZeroSharedHarborIntersections(11);
+
+    // 6. URL query parameter boardGenerationRestrictions= (empty) initializes unchecked on load
+    page.navigate(baseUrl() + "/?scenario=catan-5-6&seed=42&boardGenerationRestrictions=");
+    waitForBoardReady();
+    assertFalse(page.locator("#recommended-harbors-checkbox").isChecked());
+    assertEquals(
+        "",
+        page.evaluate(
+            "() => new URLSearchParams(window.location.search).get('boardGenerationRestrictions')"));
+
+    // 7. Mobile viewport keeps Restrictions visible and usable inside the sidebar drawer
+    openAppWithViewport(390, 844);
+    page.locator("#menu-toggle").click();
+    assertTrue(page.locator("#restrictions-section").isVisible());
+    assertTrue(page.locator("#recommended-harbors-checkbox").isVisible());
+    assertTrue(page.locator("#recommended-harbors-checkbox").isChecked());
+  }
+
+  private void assertZeroSharedHarborIntersections(int expectedHarborCount) {
+    Map<String, Object> harborStats =
+        evalMap(
+            "async () => {"
+                + " const { getBoardHarbors } = await import('/js/board-state.js');"
+                + " const harbors = getBoardHarbors();"
+                + " const endpoints = new Set();"
+                + " let shared = false;"
+                + " for (const h of harbors) {"
+                + "   for (const id of h.intersectionIds || []) {"
+                + "     if (endpoints.has(id)) shared = true;"
+                + "     endpoints.add(id);"
+                + "   }"
+                + " }"
+                + " return {"
+                + "   harborCount: harbors.length,"
+                + "   uniqueEndpoints: endpoints.size,"
+                + "   hasSharedEndpoint: shared"
+                + " };"
+                + "}");
+    assertEquals(expectedHarborCount, requireNumber(harborStats, "harborCount").intValue());
+    assertEquals(expectedHarborCount * 2, requireNumber(harborStats, "uniqueEndpoints").intValue());
+    assertEquals(Boolean.FALSE, harborStats.get("hasSharedEndpoint"));
   }
 
   private String getBoardHarborSignature() {

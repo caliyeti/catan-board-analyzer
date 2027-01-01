@@ -4,12 +4,20 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.caliyeti.catanboardanalyzer.model.Board;
+import com.caliyeti.catanboardanalyzer.model.Harbor;
+import com.caliyeti.catanboardanalyzer.model.Scenario;
 import com.caliyeti.catanboardanalyzer.model.SeedResolver;
+import com.caliyeti.catanboardanalyzer.service.ScenarioRegistry;
 import jakarta.servlet.ServletException;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,11 +25,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest
 class BoardControllerTest {
 
   @Autowired private WebApplicationContext webApplicationContext;
+  @Autowired private ScenarioRegistry scenarioRegistry;
+  @Autowired private ObjectMapper objectMapper;
 
   private MockMvc mockMvc;
 
@@ -162,5 +173,82 @@ class BoardControllerTest {
 
     String overlongSeed = "x".repeat(SeedResolver.MAX_SEED_LENGTH + 1);
     mockMvc.perform(get("/api/board").param("seed", overlongSeed)).andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void getBoardSupportsBoardGenerationRestrictionsParamEmptyDefaultAndRejectsUnknown()
+      throws Exception {
+    for (Scenario scenario : Scenario.values()) {
+      String recommendedJson =
+          mockMvc
+              .perform(
+                  get("/api/board")
+                      .param("scenario", scenario.key())
+                      .param("seed", "42")
+                      .param("boardGenerationRestrictions", "RECOMMENDED_HARBOR_PLACEMENT"))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+
+      String repeatRecommendedJson =
+          mockMvc
+              .perform(
+                  get("/api/board")
+                      .param("scenario", scenario.key())
+                      .param("seed", "42")
+                      .param("boardGenerationRestrictions", "RECOMMENDED_HARBOR_PLACEMENT"))
+              .andExpect(status().isOk())
+              .andReturn()
+              .getResponse()
+              .getContentAsString();
+      assertEquals(recommendedJson, repeatRecommendedJson);
+
+      Board recommendedBoard = objectMapper.readValue(recommendedJson, Board.class);
+      Set<Integer> expectedSlots =
+          Set.copyOf(scenarioRegistry.getRecommendedHarborSlotPathIds(scenario));
+      Set<Integer> actualSlots =
+          recommendedBoard.harbors().stream().map(Harbor::edgeId).collect(Collectors.toSet());
+      assertEquals(expectedSlots, actualSlots);
+
+      Set<Integer> endpoints = new HashSet<>();
+      for (Harbor harbor : recommendedBoard.harbors()) {
+        for (int intersectionId : harbor.intersectionIds()) {
+          assertTrue(
+              endpoints.add(intersectionId),
+              "Recommended harbors must not share intersection " + intersectionId);
+        }
+      }
+    }
+
+    String defaultJson =
+        mockMvc
+            .perform(get("/api/board").param("scenario", "catan-3-4").param("seed", "42"))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    String emptyRestrictionsJson =
+        mockMvc
+            .perform(
+                get("/api/board")
+                    .param("scenario", "catan-3-4")
+                    .param("seed", "42")
+                    .param("boardGenerationRestrictions", ""))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    assertEquals(defaultJson, emptyRestrictionsJson);
+
+    mockMvc
+        .perform(
+            get("/api/board")
+                .param("scenario", "catan-3-4")
+                .param("seed", "42")
+                .param("boardGenerationRestrictions", "UNKNOWN_RESTRICTION"))
+        .andExpect(status().isBadRequest());
   }
 }

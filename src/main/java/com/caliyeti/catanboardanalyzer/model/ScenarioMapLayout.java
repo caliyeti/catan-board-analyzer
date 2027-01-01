@@ -70,14 +70,20 @@ public record ScenarioMapLayout(
      * Computes pixel coordinates for every tile center and intersection ID using the given
      * orientation, hex radius, and canvas dimensions.
      *
+     * <p>Topology corner ordering in {@code tileIntersectionIds} follows the canonical pointy-top
+     * hexagon ({@code i = 0..5} clockwise starting at {@code -30°}). When {@code orientation} is
+     * {@code "flat"}, both the axial grid and every canonical hexagon corner rotate {@code +30°}
+     * clockwise ({@code 60° * i}) so tile, intersection, and path IDs remain orientation-invariant.
+     *
      * @param scenarioId canonical scenario identifier key
      * @param orientation hex orientation ({@code "flat"} for flat-top hexes; any other value uses
-     *     pointy-top math)
+     *     the canonical pointy-top layout)
      * @param hexRadius outer radius of each hexagon in pixels
      * @param canvasWidth target canvas width in pixels
      * @param canvasHeight target canvas height in pixels
      * @param tileAxialCoords map from hex tile ID to axial coordinates
-     * @param tileIntersectionIds map from hex tile ID to its six ordered corner intersection IDs
+     * @param tileIntersectionIds map from hex tile ID to its six ordered canonical pointy-top
+     *     corner intersection IDs
      * @return computed {@link ScenarioMapLayout} containing tile centers and intersection points
      */
     public static ScenarioMapLayout compute(
@@ -115,6 +121,8 @@ public record ScenarioMapLayout(
                 for (int i = 0; i < cornerIds.size(); i++) {
                     int cornerId = cornerIds.get(i);
                     if (!intersectionPoints.containsKey(cornerId)) {
+                        // Canonical hexagon is pointy-top (corners at 60°*i - 30°); flat-top
+                        // rotates the canonical hexagon +30° clockwise (corners at 60°*i).
                         double angleDeg = isFlat ? (60.0 * i) : (60.0 * i - 30.0);
                         double angleRad = Math.toRadians(angleDeg);
                         double px = cx + hexRadius * Math.cos(angleRad);
