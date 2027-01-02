@@ -12,7 +12,7 @@ export const state = {
   harborMap: new Map(),
   activeScenario: null,
   activeBoardGenerationRestrictions: [],
-  seed: String(Date.now()),
+  seed: null,
   baselineSnapshot: null,
   isModified: false,
   statusMeta: null,

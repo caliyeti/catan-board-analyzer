@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.BoundingBox;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -668,6 +670,91 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     page.waitForFunction(
         "() => document.getElementById('active-seed-value')?.textContent !== 'game night'");
     assertNotEquals("game night", textOf("#active-seed-value"));
+  }
+
+  @Test
+  void unseededLoadAndBlankShuffleOmitSeedQueryParamAndAdoptBackendSeed() {
+    List<String> initialRequests = new ArrayList<>();
+    page.onRequest(
+        req -> {
+          if (req.url().contains("/api/board")) {
+            initialRequests.add(req.url());
+          }
+        });
+
+    // 1. Initial load without ?seed= must omit the seed query param on GET /api/board
+    openApp();
+    assertFalse(initialRequests.isEmpty(), "Expected at least one initial /api/board request");
+    for (String reqUrl : initialRequests) {
+      assertFalse(
+          reqUrl.contains("seed="),
+          () -> "Initial unseeded /api/board request must omit seed param: " + reqUrl);
+    }
+
+    String initialSeed = textOf("#active-seed-value").trim();
+    assertFalse(initialSeed.isBlank(), "Backend should return a non-blank generated seed");
+    assertEquals(
+        initialSeed,
+        page.evaluate("async () => (await import('/js/board-state.js')).state.seed"),
+        "Frontend state.seed should adopt the backend-generated seed");
+    assertEquals(
+        initialSeed,
+        page.evaluate("() => new URLSearchParams(window.location.search).get('seed')"),
+        "Browser URL should sync to the backend-generated seed");
+    String initialSignature = getBoardTileSignature();
+
+    // 2. Orientation change and viewport resize must reuse the adopted backend seed
+    String encodedInitialSeed = URLEncoder.encode(initialSeed, StandardCharsets.UTF_8);
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("orientation=flat")
+                && resp.url().contains("seed=" + encodedInitialSeed)
+                && resp.status() == 200,
+        () -> page.selectOption("#orientation-select", "flat"));
+    assertEquals(initialSeed, textOf("#active-seed-value").trim());
+    assertEquals(initialSignature, getBoardTileSignature());
+
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("seed=" + encodedInitialSeed)
+                && resp.status() == 200,
+        () -> page.setViewportSize(1024, 720));
+    assertEquals(initialSeed, textOf("#active-seed-value").trim());
+    assertEquals(initialSignature, getBoardTileSignature());
+
+    // 3. Clicking Generate New Board with blank #seed-input must omit seed and adopt the new one
+    assertEquals("", page.locator("#seed-input").inputValue());
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && !resp.url().contains("seed=")
+                && resp.status() == 200,
+        () -> page.locator("#shuffle-btn").click());
+    page.waitForFunction(
+        "prevSeed => document.getElementById('active-seed-value')?.textContent?.trim() !== prevSeed",
+        initialSeed);
+
+    String shuffledSeed = textOf("#active-seed-value").trim();
+    assertFalse(shuffledSeed.isBlank());
+    assertNotEquals(initialSeed, shuffledSeed);
+    assertEquals(
+        shuffledSeed,
+        page.evaluate("async () => (await import('/js/board-state.js')).state.seed"));
+    String shuffledSignature = getBoardTileSignature();
+
+    // Subsequent orientation change preserves the newly adopted backend seed
+    String encodedShuffledSeed = URLEncoder.encode(shuffledSeed, StandardCharsets.UTF_8);
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("orientation=pointy")
+                && resp.url().contains("seed=" + encodedShuffledSeed)
+                && resp.status() == 200,
+        () -> page.selectOption("#orientation-select", "pointy"));
+    assertEquals(shuffledSeed, textOf("#active-seed-value").trim());
+    assertEquals(shuffledSignature, getBoardTileSignature());
   }
 
   @Test

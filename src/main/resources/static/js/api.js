@@ -65,8 +65,55 @@ export function syncUrlParams(scenario, seed, boardGenerationRestrictions) {
 }
 
 /**
+ * Builds query parameters for `GET /api/board`, omitting `seed` when none is
+ * supplied so the backend generates a random seed.
+ *
+ * @param {Object} options
+ * @param {string} options.orientation
+ * @param {string} options.scenario
+ * @param {string|number} options.hexRadius
+ * @param {number} options.canvasWidth
+ * @param {number} options.canvasHeight
+ * @param {string|null|undefined} [options.seed]
+ * @param {Iterable<string>|null|undefined} [options.boardGenerationRestrictions]
+ * @returns {URLSearchParams}
+ */
+export function buildBoardQueryParams({
+  orientation,
+  scenario,
+  hexRadius,
+  canvasWidth,
+  canvasHeight,
+  seed,
+  boardGenerationRestrictions,
+}) {
+  const params = new URLSearchParams({
+    orientation,
+    scenario,
+    hexRadius: String(hexRadius),
+    canvasWidth: String(canvasWidth),
+    canvasHeight: String(canvasHeight),
+  });
+  const normalizedSeed = seed != null ? String(seed).trim() : "";
+  if (normalizedSeed !== "") {
+    params.set("seed", normalizedSeed);
+  }
+  const normalizedRestrictions = normalizeBoardGenerationRestrictions(
+    boardGenerationRestrictions
+  );
+  if (normalizedRestrictions.length > 0) {
+    params.set(
+      "boardGenerationRestrictions",
+      normalizedRestrictions.join(",")
+    );
+  }
+  return params;
+}
+
+/**
  * Fetches a board layout from `GET /api/board` for the current container size,
- * scenario, orientation, and seed, then updates state, selection UI, and canvas.
+ * scenario, orientation, and optional seed, adopts the backend-returned seed
+ * into `state.seed`, and updates state, selection UI, and canvas.
  *
  * @returns {Promise<void>}
  */
@@ -102,20 +149,15 @@ export async function fetchAndRenderGrid() {
   activeController?.abort();
   activeController = new AbortController();
 
-  const params = new URLSearchParams({
+  const params = buildBoardQueryParams({
     orientation,
     scenario,
     hexRadius,
-    canvasWidth: String(width),
-    canvasHeight: String(height),
-    seed: String(state.seed),
+    canvasWidth: width,
+    canvasHeight: height,
+    seed: state.seed,
+    boardGenerationRestrictions: activeBoardGenerationRestrictions,
   });
-  if (activeBoardGenerationRestrictions.length > 0) {
-    params.set(
-      "boardGenerationRestrictions",
-      activeBoardGenerationRestrictions.join(",")
-    );
-  }
 
   try {
     if (dom.statusText) {
@@ -134,6 +176,9 @@ export async function fetchAndRenderGrid() {
     }
 
     const freshBoard = await response.json();
+    if (freshBoard.seed != null && String(freshBoard.seed).trim() !== "") {
+      state.seed = String(freshBoard.seed);
+    }
     const sameGeneratedBoard =
       state.baselineSnapshot !== null &&
       state.boardData !== null &&
