@@ -221,6 +221,103 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
   }
 
   @Test
+  void getPipsForNumberReturnsOfficialProbabilitiesForAllDiceNumbersAndZeroOtherwise() {
+    openApp();
+
+    Map<String, Object> result =
+        evalMap(
+            "async () => {"
+                + " const { getPipsForNumber } = await import('/js/geometry.js');"
+                + " return {"
+                + "   n2: getPipsForNumber(2),"
+                + "   n3: getPipsForNumber(3),"
+                + "   n4: getPipsForNumber(4),"
+                + "   n5: getPipsForNumber(5),"
+                + "   n6: getPipsForNumber(6),"
+                + "   n7: getPipsForNumber(7),"
+                + "   n8: getPipsForNumber(8),"
+                + "   n9: getPipsForNumber(9),"
+                + "   n10: getPipsForNumber(10),"
+                + "   n11: getPipsForNumber(11),"
+                + "   n12: getPipsForNumber(12),"
+                + "   str6: getPipsForNumber('6'),"
+                + "   nullVal: getPipsForNumber(null),"
+                + "   undefVal: getPipsForNumber(undefined),"
+                + "   emptyVal: getPipsForNumber(''),"
+                + "   lowVal: getPipsForNumber(1),"
+                + "   highVal: getPipsForNumber(13),"
+                + "   floatVal: getPipsForNumber(6.5),"
+                + "   nanVal: getPipsForNumber('abc')"
+                + " };"
+                + "}");
+
+    assertEquals(1, requireNumber(result, "n2").intValue());
+    assertEquals(2, requireNumber(result, "n3").intValue());
+    assertEquals(3, requireNumber(result, "n4").intValue());
+    assertEquals(4, requireNumber(result, "n5").intValue());
+    assertEquals(5, requireNumber(result, "n6").intValue());
+    assertEquals(0, requireNumber(result, "n7").intValue());
+    assertEquals(5, requireNumber(result, "n8").intValue());
+    assertEquals(4, requireNumber(result, "n9").intValue());
+    assertEquals(3, requireNumber(result, "n10").intValue());
+    assertEquals(2, requireNumber(result, "n11").intValue());
+    assertEquals(1, requireNumber(result, "n12").intValue());
+    assertEquals(5, requireNumber(result, "str6").intValue());
+    assertEquals(0, requireNumber(result, "nullVal").intValue());
+    assertEquals(0, requireNumber(result, "undefVal").intValue());
+    assertEquals(0, requireNumber(result, "emptyVal").intValue());
+    assertEquals(0, requireNumber(result, "lowVal").intValue());
+    assertEquals(0, requireNumber(result, "highVal").intValue());
+    assertEquals(0, requireNumber(result, "floatVal").intValue());
+    assertEquals(0, requireNumber(result, "nanVal").intValue());
+  }
+
+  @Test
+  void getNumberDiscLayoutPositionsCenteredPipsInsideChitAcrossRadiusRange() {
+    openApp();
+
+    Map<String, Object> result =
+        evalMap(
+            "async () => {"
+                + " const { getNumberDiscLayout, getPipsForNumber } ="
+                + "   await import('/js/geometry.js');"
+                + " const radii = [10, 25, 45, 80, 120];"
+                + " const tokens = [2, 3, 4, 5, 6, 8, 9, 10, 11, 12];"
+                + " let allCountMatch = true;"
+                + " let allInsideChit = true;"
+                + " let allCentered = true;"
+                + " let allBelowNumber = true;"
+                + " for (const r of radii) {"
+                + "   for (const t of tokens) {"
+                + "     const d = getNumberDiscLayout(200, 150, r, t);"
+                + "     if (d.pipCount !== getPipsForNumber(t) || d.pipPoints.length !== d.pipCount) {"
+                + "       allCountMatch = false;"
+                + "     }"
+                + "     if (!(d.numberY < d.chitCenterY && d.pipY > d.chitCenterY)) {"
+                + "       allBelowNumber = false;"
+                + "     }"
+                + "     const avgX = d.pipPoints.reduce((s, p) => s + p.x, 0) / d.pipPoints.length;"
+                + "     if (Math.abs(avgX - d.chitCenterX) > 1e-6) {"
+                + "       allCentered = false;"
+                + "     }"
+                + "     for (const p of d.pipPoints) {"
+                + "       const edgeDist = Math.hypot(p.x - d.chitCenterX, p.y - d.chitCenterY) + d.pipRadius;"
+                + "       if (edgeDist >= d.chitRadius) {"
+                + "         allInsideChit = false;"
+                + "       }"
+                + "     }"
+                + "   }"
+                + " }"
+                + " return { allCountMatch, allInsideChit, allCentered, allBelowNumber };"
+                + "}");
+
+    assertEquals(Boolean.TRUE, result.get("allCountMatch"));
+    assertEquals(Boolean.TRUE, result.get("allInsideChit"));
+    assertEquals(Boolean.TRUE, result.get("allCentered"));
+    assertEquals(Boolean.TRUE, result.get("allBelowNumber"));
+  }
+
+  @Test
   void isClearTokenValueRecognizesClearTokensAndRejectsNumericTokens() {
     openApp();
 

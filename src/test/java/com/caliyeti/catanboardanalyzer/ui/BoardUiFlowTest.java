@@ -758,6 +758,165 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
   }
 
   @Test
+  void numberDiscPipsRenderOnCanvasAndInspectorUpdatesLivePipTotals() {
+    page.navigate(baseUrl() + "/?scenario=catan-3-4&seed=42");
+    waitForBoardReady();
+
+    // 1. Verify high-probability (6/8) red pips and normal dark pips actually render on <canvas>
+    //    in both pointy-top and flat-top orientations
+    assertCanvasPipsRenderedWithExpectedColors();
+
+    page.waitForResponse(
+        resp ->
+            resp.url().contains("/api/board")
+                && resp.url().contains("orientation=flat")
+                && resp.status() == 200,
+        () -> page.selectOption("#orientation-select", "flat"));
+    page.waitForFunction(
+        "async () => {"
+            + " const { getBoardHexTiles, getHexVertices } = await import('/js/board-state.js');"
+            + " const tile = getBoardHexTiles()[0];"
+            + " return tile && getHexVertices(tile).some((v) => Math.abs(v.y - tile.centerY) < 1.0);"
+            + "}");
+    assertCanvasPipsRenderedWithExpectedColors();
+
+    // 2. Select a numbered hex tile and verify live pip/odds updates as tokens & terrains change
+    Map<String, Object> targets =
+        evalMap(
+            "async () => {"
+                + " const { state, getBoardHexTiles, getBoardIntersections } ="
+                + "   await import('/js/board-state.js');"
+                + " const { getPipsForNumber } = await import('/js/geometry.js');"
+                + " const rect = document.getElementById('board').getBoundingClientRect();"
+                + " const tile = getBoardHexTiles().find((t) => t.numberToken === 5);"
+                + " const intersection = getBoardIntersections().find("
+                + "   (i) => (i.adjacentHexTileIds || []).includes(tile.id)"
+                + "     && i.adjacentHexTileIds.length === 3"
+                + " );"
+                + " const baselineIntPips = intersection.adjacentHexTileIds.reduce("
+                + "   (sum, id) => sum + getPipsForNumber(state.hexTileMap.get(id)?.numberToken),"
+                + "   0"
+                + " );"
+                + " return {"
+                + "   tile: { id: tile.id, x: rect.left + tile.centerX, y: rect.top + tile.centerY },"
+                + "   intersection: {"
+                + "     id: intersection.id,"
+                + "     x: rect.left + intersection.x,"
+                + "     y: rect.top + intersection.y,"
+                + "     baselinePips: baselineIntPips"
+                + "   }"
+                + " };"
+                + "}");
+
+    Map<String, Object> tileTarget = requireMap(targets, "tile");
+    Map<String, Object> intTarget = requireMap(targets, "intersection");
+    int baselineIntPips = requireNumber(intTarget, "baselinePips").intValue();
+
+    // Token 5 -> 4 pips (4/36)
+    clickPoint(tileTarget);
+    assertTrue(
+        textOf("#selected-tile-info").contains("Pips: 4 (4/36)"),
+        "Expected 4 pips for token 5: " + textOf("#selected-tile-info"));
+
+    // Edit token to 8 -> 5 pips (5/36)
+    page.locator(".token-btn[data-token='8']").click();
+    assertTrue(
+        textOf("#selected-tile-info").contains("Pips: 5 (5/36)"),
+        "Expected 5 pips after changing token to 8: " + textOf("#selected-tile-info"));
+
+    // Edit token to 2 -> 1 pip (1/36)
+    page.locator(".token-btn[data-token='2']").click();
+    assertTrue(
+        textOf("#selected-tile-info").contains("Pips: 1 (1/36)"),
+        "Expected 1 pip after changing token to 2: " + textOf("#selected-tile-info"));
+
+    // Select adjacent intersection -> live total pips reflects the edit (delta = 1 - 4 = -3)
+    int expectedEditedIntPips = baselineIntPips - 3;
+    clickPoint(intTarget);
+    assertTrue(
+        textOf("#selected-tile-info")
+            .contains("Total Pips: " + expectedEditedIntPips + " (" + expectedEditedIntPips + "/36)"),
+        "Expected edited intersection total pips: " + textOf("#selected-tile-info"));
+
+    // Changing the hex tile to DESERT sets its pips to 0 (0/36) and updates the intersection total
+    clickPoint(tileTarget);
+    page.locator(".terrain-btn[data-terrain='DESERT']").click();
+    assertTrue(
+        textOf("#selected-tile-info").contains("Pips: 0 (0/36)"),
+        "Expected 0 pips for DESERT tile: " + textOf("#selected-tile-info"));
+
+    int expectedDesertIntPips = baselineIntPips - 4;
+    clickPoint(intTarget);
+    assertTrue(
+        textOf("#selected-tile-info")
+            .contains("Total Pips: " + expectedDesertIntPips + " (" + expectedDesertIntPips + "/36)"),
+        "Expected intersection total pips after DESERT edit: " + textOf("#selected-tile-info"));
+
+    // Resetting the board while intersection stays selected restores its original Total Pips live
+    page.locator("#reset-board-btn").click();
+    assertTrue(
+        textOf("#selected-tile-info")
+            .contains("Total Pips: " + baselineIntPips + " (" + baselineIntPips + "/36)"),
+        "Expected restored intersection total pips: " + textOf("#selected-tile-info"));
+
+    // 3. Mobile viewport renders pips cleanly at smaller hexRadius
+    page.waitForResponse(
+        resp -> resp.url().contains("/api/board") && resp.status() == 200,
+        () -> page.setViewportSize(390, 844));
+    page.waitForFunction(
+        "() => (document.getElementById('status-text')?.textContent || '').includes('390×')");
+    assertCanvasPipsRenderedWithExpectedColors();
+  }
+
+  private void assertCanvasPipsRenderedWithExpectedColors() {
+    Map<String, Object> pipPixels =
+        evalMap(
+            "async () => {"
+                + " const { state, getBoardHexTiles } = await import('/js/board-state.js');"
+                + " const { getNumberDiscLayout } = await import('/js/geometry.js');"
+                + " const canvas = document.getElementById('board');"
+                + " const ctx = canvas.getContext('2d');"
+                + " const dpr = window.devicePixelRatio || 1;"
+                + " const radius = state.boardData.hexRadius ?? state.boardData.radius;"
+                + " const sampleRgb = (pt) => {"
+                + "   const x = Math.round(pt.x * dpr);"
+                + "   const y = Math.round(pt.y * dpr);"
+                + "   const d = ctx.getImageData(x, y, 1, 1).data;"
+                + "   return { r: d[0], g: d[1], b: d[2] };"
+                + " };"
+                + " const redTile = getBoardHexTiles().find((t) => t.numberToken === 6 || t.numberToken === 8);"
+                + " const normalTile = getBoardHexTiles().find((t) => t.numberToken === 2 || t.numberToken === 12);"
+                + " const redDisc = getNumberDiscLayout(redTile.centerX, redTile.centerY, radius, redTile.numberToken);"
+                + " const normalDisc = getNumberDiscLayout(normalTile.centerX, normalTile.centerY, radius, normalTile.numberToken);"
+                + " const allRedPipsColored = redDisc.pipPoints.every((pt) => {"
+                + "   const c = sampleRgb(pt);"
+                + "   return c.r > 160 && c.r > c.g + 60 && c.r > c.b + 60;"
+                + " });"
+                + " const allNormalPipsDark = normalDisc.pipPoints.every((pt) => {"
+                + "   const c = sampleRgb(pt);"
+                + "   return c.r < 120 && c.g < 120 && c.b < 140;"
+                + " });"
+                + " return {"
+                + "   redPipCount: redDisc.pipPoints.length,"
+                + "   normalPipCount: normalDisc.pipPoints.length,"
+                + "   allRedPipsColored,"
+                + "   allNormalPipsDark"
+                + " };"
+                + "}");
+
+    assertEquals(5, requireNumber(pipPixels, "redPipCount").intValue());
+    assertEquals(1, requireNumber(pipPixels, "normalPipCount").intValue());
+    assertEquals(
+        Boolean.TRUE,
+        pipPixels.get("allRedPipsColored"),
+        "All 5 pips on 6/8 number discs should render in high-probability red");
+    assertEquals(
+        Boolean.TRUE,
+        pipPixels.get("allNormalPipsDark"),
+        "Pip on 2/12 number disc should render in normal dark token text color");
+  }
+
+  @Test
   void modifyBoardSectionIsCollapsedByDefaultAndContextAwareAcrossSelections() {
     openApp();
 

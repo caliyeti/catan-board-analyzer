@@ -202,6 +202,19 @@
  */
 
 /**
+ * @typedef {Object} NumberDiscLayout
+ * @property {number} chitCenterX
+ * @property {number} chitCenterY
+ * @property {number} chitRadius
+ * @property {number} fontSize
+ * @property {number} numberY
+ * @property {number} pipCount
+ * @property {number} pipRadius
+ * @property {number} pipY
+ * @property {Point2D[]} pipPoints
+ */
+
+/**
  * @typedef {Object} PathEndpoints
  * @property {Intersection} start
  * @property {Intersection} end
