@@ -6,8 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.caliyeti.catanboardanalyzer.config.WebSeoConfig;
 
 import com.caliyeti.catanboardanalyzer.model.Board;
 import com.caliyeti.catanboardanalyzer.model.Harbor;
@@ -46,6 +49,7 @@ class BoardControllerTest {
     mockMvc
         .perform(get("/api/board"))
         .andExpect(status().isOk())
+        .andExpect(header().string(WebSeoConfig.ROBOTS_TAG_HEADER, WebSeoConfig.NOINDEX_DIRECTIVE))
         .andExpect(jsonPath("$.orientation").value("pointy"))
         .andExpect(jsonPath("$.scenario").value("catan-3-4"))
         .andExpect(jsonPath("$.hexRadius").value(38.0))
@@ -172,7 +176,10 @@ class BoardControllerTest {
     assertEquals(firstNamed, secondNamed);
 
     String overlongSeed = "x".repeat(SeedResolver.MAX_SEED_LENGTH + 1);
-    mockMvc.perform(get("/api/board").param("seed", overlongSeed)).andExpect(status().isBadRequest());
+    mockMvc
+        .perform(get("/api/board").param("seed", overlongSeed))
+        .andExpect(status().isBadRequest())
+        .andExpect(header().string(WebSeoConfig.ROBOTS_TAG_HEADER, WebSeoConfig.NOINDEX_DIRECTIVE));
   }
 
   @Test

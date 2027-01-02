@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /actuator/
+
+Sitemap: https://hex.caliyeti.com/sitemap.xml

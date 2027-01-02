@@ -36,6 +36,7 @@ aside {
   z-index: 900;
 }
 
+aside h1,
 aside h2 {
   font-size: 1.1rem;
   margin-bottom: 16px;
@@ -47,6 +48,24 @@ aside h2 {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.brand-name {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--ui-text-heading);
+}
+
+.brand-tagline {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--ui-text-hint);
 }
 
 .brand-icon {
@@ -881,4 +900,13 @@ canvas {
 
 .harbor-btn:disabled:hover {
   background: var(--ui-bg-control);
+}
+
+.sidebar-footer {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--ui-border-subtle);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ui-text-hint);
 }

@@ -1,7 +1,7 @@
 {
-  "name": "Catan Board Analyzer",
-  "short_name": "Catan Analyzer",
-  "description": "Interactive CATAN board generator and analyzer",
+  "name": "YetiHex",
+  "short_name": "YetiHex",
+  "description": "YetiHex is a free, unofficial fan-made board generator for CATAN.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#1e293b",
