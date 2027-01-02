@@ -423,7 +423,14 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
 
     openApp();
 
-    // Verify <head> metadata and link tags
+    // Verify <head> metadata, SEO tags, and link tags
+    assertEquals("YetiHex — Fair boards, smarter starts | Hex Board Generator", page.title());
+    assertEquals(
+        "https://hex.caliyeti.com/",
+        page.locator("head link[rel='canonical']").getAttribute("href"));
+    assertEquals(
+        "YetiHex is a free, unofficial fan-made board generator for CATAN.",
+        page.locator("head meta[name='description']").getAttribute("content"));
     assertEquals(
         "#0f172a", page.locator("head meta[name='theme-color']").getAttribute("content"));
     assertEquals(
@@ -437,7 +444,17 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
     assertEquals(
         "site.webmanifest", page.locator("head link[rel='manifest']").getAttribute("href"));
 
-    // Verify every branding endpoint returns HTTP 200
+    // Verify visible YetiHex branding and non-affiliation disclaimer footer
+    assertEquals("YetiHex", textOf("#sidebar .brand-name").trim());
+    assertEquals("Fair boards, smarter starts", textOf("#sidebar .brand-tagline").trim());
+    Locator footer = page.locator("#sidebar .sidebar-footer");
+    assertTrue(footer.isVisible());
+    assertTrue(
+        textOf(footer)
+            .contains(
+                "Unofficial fan tool by CaliYeti. Not affiliated with or endorsed by CATAN GmbH. CATAN is a trademark of its owner."));
+
+    // Verify every branding & SEO endpoint returns HTTP 200
     Map<String, Object> assetStatuses =
         evalMap(
             "async () => {"
@@ -447,7 +464,10 @@ class BoardUiFlowTest extends AbstractPlaywrightUiTest {
                 + "   '/images/apple-touch-icon.png',"
                 + "   '/images/icon-192.png',"
                 + "   '/images/icon-512.png',"
-                + "   '/site.webmanifest'"
+                + "   '/images/og-preview.png',"
+                + "   '/site.webmanifest',"
+                + "   '/robots.txt',"
+                + "   '/sitemap.xml'"
                 + " ];"
                 + " const results = {};"
                 + " for (const p of paths) {"

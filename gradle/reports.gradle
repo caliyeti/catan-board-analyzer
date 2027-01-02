@@ -165,7 +165,7 @@ tasks.register('todoReport') {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TODO Report — Catan Board Analyzer</title>
+<title>TODO Report — YetiHex</title>
 <style>${sharedCss}</style>
 </head>
 <body>
@@ -398,7 +398,7 @@ tasks.register('jsdocReport') {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>JSDoc Report — Catan Board Analyzer</title>
+<title>JSDoc Report — YetiHex</title>
 <style>${sharedCss}</style>
 </head>
 <body>
@@ -583,7 +583,7 @@ tasks.register('openApiReport') {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>OpenAPI Report — Catan Board Analyzer</title>
+<title>OpenAPI Report — YetiHex</title>
 <style>${sharedCss}</style>
 </head>
 <body>
@@ -739,8 +739,8 @@ tasks.named('javadoc', Javadoc) {
 		def stdOptions = options as StandardJavadocDocletOptions
 		stdOptions.charSet = 'UTF-8'
 		stdOptions.docEncoding = 'UTF-8'
-		stdOptions.windowTitle = 'Catan Board Analyzer — Javadoc'
-		stdOptions.docTitle = "Catan Board Analyzer (${project.version}) — Backend API"
+		stdOptions.windowTitle = 'YetiHex — Javadoc'
+		stdOptions.docTitle = "YetiHex (${project.version}) — Backend API"
 		stdOptions.links('https://docs.oracle.com/en/java/javase/25/docs/api/')
 		stdOptions.addBooleanOption('Xdoclint:all', true)
 	}
@@ -904,12 +904,12 @@ tasks.register('allReports') {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Reports Dashboard — Catan Board Analyzer</title>
+<title>Reports Dashboard — YetiHex</title>
 <style>${sharedCss}</style>
 </head>
 <body class="dashboard">
 <main>
-  <h1>Catan Board Analyzer — Reports Dashboard</h1>
+  <h1>YetiHex — Reports Dashboard</h1>
   <div class="summary">
     Project <code>${escHtml(projectNameVal)}</code> (<code>${escHtml(projectVersionVal)}</code>) &middot;
     Generated ${escHtml(generatedAt)} via <code>./gradlew allReports</code>

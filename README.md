@@ -1,8 +1,8 @@
-# Catan Board Analyzer
+# YetiHex
 
-An interactive **CATAN** board generator and analyzer built with **Java 25**, **Spring Boot**, and a **Vanilla JS / HTML5 `<canvas>`** frontend. Generate randomized boards, customize terrain hexes, number tokens, and harbors, and inspect tiles, paths, intersections, and harbors across Base Game scenarios (with expansion support planned).
+**Fair boards, smarter starts** — **YetiHex** is a free, unofficial fan-made interactive board generator and analyzer for **CATAN**, built with **Java 25**, **Spring Boot**, and a **Vanilla JS / HTML5 `<canvas>`** frontend. Generate randomized boards, customize terrain hexes, number tokens, and harbors, and inspect tiles, paths, intersections, probability pips, and harbors across Base Game scenarios (with expansion support planned).
 
-**Live App:** [catanboardanalyzer.caliyeti.com](https://catanboardanalyzer.caliyeti.com)
+**Live App:** [hex.caliyeti.com](https://hex.caliyeti.com)
 
 ## Features
 

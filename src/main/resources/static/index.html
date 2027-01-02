@@ -5,21 +5,53 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#0f172a">
-  <title>Catan Board Analyzer</title>
+  <title>YetiHex — Fair boards, smarter starts | Hex Board Generator</title>
+  <meta name="description" content="YetiHex is a free, unofficial fan-made board generator for CATAN.">
+  <link rel="canonical" href="https://hex.caliyeti.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="YetiHex">
+  <meta property="og:title" content="YetiHex — Fair boards, smarter starts">
+  <meta property="og:description" content="YetiHex is a free, unofficial fan-made board generator for CATAN.">
+  <meta property="og:url" content="https://hex.caliyeti.com/">
+  <meta property="og:image" content="https://hex.caliyeti.com/images/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="YetiHex interactive hex board generator preview">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="YetiHex — Fair boards, smarter starts">
+  <meta name="twitter:description" content="YetiHex is a free, unofficial fan-made board generator for CATAN.">
+  <meta name="twitter:image" content="https://hex.caliyeti.com/images/og-preview.png">
+  <meta name="twitter:image:alt" content="YetiHex interactive hex board generator preview">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png">
   <link rel="manifest" href="site.webmanifest">
   <link rel="stylesheet" href="css/colors.css">
   <link rel="stylesheet" href="css/style.css">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "YetiHex",
+      "url": "https://hex.caliyeti.com/",
+      "description": "YetiHex is a free, unofficial fan-made board generator for CATAN.",
+      "applicationCategory": "GameApplication",
+      "operatingSystem": "Any",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    }
+  </script>
 </head>
 
 <body>
   <!-- Mobile Top Menu Bar -->
   <header id="mobile-header" class="mobile-header">
     <div class="brand-title">
-      <img src="images/favicon.svg" alt="" class="brand-icon" width="24" height="24">
-      <strong>Catan Board Analyzer</strong>
+      <img src="images/favicon.svg" alt="YetiHex logo" class="brand-icon" width="24" height="24">
+      <strong>YetiHex</strong>
     </div>
     <button id="menu-toggle" class="menu-btn" aria-expanded="false" aria-controls="sidebar">
       ☰ Menu
@@ -27,10 +59,13 @@
   </header>
   <!-- Sidebar / Mobile Dropdown -->
   <aside id="sidebar">
-    <h2 class="sidebar-title">
-      <img src="images/favicon.svg" alt="" class="brand-icon" width="22" height="22">
-      <span>Catan Properties</span>
-    </h2>
+    <h1 class="sidebar-title">
+      <img src="images/favicon.svg" alt="YetiHex logo" class="brand-icon" width="24" height="24">
+      <span class="brand-text">
+        <span class="brand-name">YetiHex</span>
+        <span class="brand-tagline">Fair boards, smarter starts</span>
+      </span>
+    </h1>
     <section id="board-generation-group" class="control-group board-generation-group" aria-label="Generate New Board">
       <div class="control-row">
         <!-- TODO: Update the width of the dropdown -->
@@ -258,6 +293,9 @@
         </div>
       </div>
     </details>
+    <footer class="sidebar-footer" aria-label="Disclaimer">
+      Unofficial fan tool by CaliYeti. Not affiliated with or endorsed by CATAN GmbH. CATAN is a trademark of its owner.
+    </footer>
   </aside>
   <!-- Main Content -->
   <main>
