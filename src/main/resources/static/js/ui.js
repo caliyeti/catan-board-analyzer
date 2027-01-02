@@ -189,20 +189,6 @@ export function parseSeedInput(rawValue) {
 }
 
 /**
- * Generates a fresh timestamp-based seed string distinct from `previousSeed`.
- *
- * @param {string|number|null} [previousSeed=null]
- * @returns {string}
- */
-export function generateRandomSeed(previousSeed = null) {
-  let candidate = BigInt(Date.now());
-  if (previousSeed != null && candidate.toString() === String(previousSeed)) {
-    candidate += 1n;
-  }
-  return candidate.toString();
-}
-
-/**
  * Shows or clears the inline seed validation message and invalid input state.
  *
  * @param {string|null} message

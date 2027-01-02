@@ -320,7 +320,7 @@
  * @property {Map<number, Harbor>} harborMap
  * @property {string|null} activeScenario
  * @property {string[]} activeBoardGenerationRestrictions
- * @property {string} seed
+ * @property {string|null} seed
  * @property {BoardSnapshot|null} baselineSnapshot
  * @property {boolean} isModified
  * @property {StatusRenderMeta|null} statusMeta

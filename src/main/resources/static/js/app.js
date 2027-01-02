@@ -4,7 +4,6 @@ import {
   getSelectedBoardGenerationRestrictions,
   applyBoardGenerationRestrictionsToCheckboxes,
   parseSeedInput,
-  generateRandomSeed,
   setSeedError,
   updateSeedClearButton,
   handleSeedInput,
@@ -70,13 +69,13 @@ export function applyInitialUrlParams() {
     setSeedError(`Invalid URL seed "${urlSeed}". Generated a random board instead.`);
   }
 
-  state.seed = generateRandomSeed();
+  state.seed = null;
 }
 
 /**
  * Validates any entered seed, commits the selected scenario and board
- * generation restrictions, generates a fresh seed when blank, and triggers an
- * immediate board fetch.
+ * generation restrictions, clears `state.seed` when blank so the backend
+ * generates a fresh random seed, and triggers an immediate board fetch.
  */
 export function handleShuffleClick() {
   const parsed = parseSeedInput(dom.seedInput?.value ?? "");
@@ -91,8 +90,7 @@ export function handleShuffleClick() {
   state.activeScenario = dom.scenarioSelect?.value || state.activeScenario;
   state.activeBoardGenerationRestrictions =
     getSelectedBoardGenerationRestrictions();
-  state.seed =
-    parsed.seed !== null ? parsed.seed : generateRandomSeed(state.seed);
+  state.seed = parsed.seed;
   scheduleFetch(0);
 }
 

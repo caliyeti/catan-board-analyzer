@@ -260,15 +260,13 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
   }
 
   @Test
-  void parseSeedInputAndGenerateRandomSeedHandleTextNumericAndMaxLength() {
+  void parseSeedInputHandlesTextNumericBlankAndMaxLength() {
     openApp();
 
     Map<String, Object> result =
         evalMap(
             "async () => {"
-                + " const { MAX_SEED_LENGTH, parseSeedInput, generateRandomSeed } ="
-                + "   await import('/js/ui.js');"
-                + " const fixedNow = String(Date.now());"
+                + " const { MAX_SEED_LENGTH, parseSeedInput } = await import('/js/ui.js');"
                 + " return {"
                 + "   maxLen: MAX_SEED_LENGTH,"
                 + "   blank: parseSeedInput('   '),"
@@ -277,8 +275,7 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
                 + "   maxLong: parseSeedInput('9223372036854775807'),"
                 + "   namedText: parseSeedInput('  friday night #1  '),"
                 + "   exactMax: parseSeedInput('a'.repeat(MAX_SEED_LENGTH)),"
-                + "   tooLong: parseSeedInput('a'.repeat(MAX_SEED_LENGTH + 1)),"
-                + "   nextDistinct: generateRandomSeed(fixedNow) !== fixedNow"
+                + "   tooLong: parseSeedInput('a'.repeat(MAX_SEED_LENGTH + 1))"
                 + " };"
                 + "}");
 
@@ -311,8 +308,50 @@ class FrontendJsHelpersUiTest extends AbstractPlaywrightUiTest {
     Map<String, Object> tooLong = requireMap(result, "tooLong");
     assertEquals(Boolean.FALSE, tooLong.get("valid"));
     assertFalse(String.valueOf(tooLong.get("error")).isBlank());
+  }
 
-    assertEquals(Boolean.TRUE, result.get("nextDistinct"));
+  @Test
+  void buildBoardQueryParamsOmitsSeedWhenUnsetAndIncludesSeedWhenProvided() {
+    openApp();
+
+    Map<String, Object> result =
+        evalMap(
+            "async () => {"
+                + " const { buildBoardQueryParams } = await import('/js/api.js');"
+                + " const base = {"
+                + "   orientation: 'pointy',"
+                + "   scenario: 'catan-3-4',"
+                + "   hexRadius: '40.00',"
+                + "   canvasWidth: 800,"
+                + "   canvasHeight: 600"
+                + " };"
+                + " const withNull = buildBoardQueryParams({ ...base, seed: null });"
+                + " const withUndefined = buildBoardQueryParams({ ...base });"
+                + " const withBlank = buildBoardQueryParams({ ...base, seed: '   ' });"
+                + " const withNumeric = buildBoardQueryParams({ ...base, seed: '42' });"
+                + " const withNamed = buildBoardQueryParams({"
+                + "   ...base,"
+                + "   seed: '  friday-night  ',"
+                + "   boardGenerationRestrictions: ['RECOMMENDED_HARBOR_PLACEMENT']"
+                + " });"
+                + " return {"
+                + "   nullHasSeed: withNull.has('seed'),"
+                + "   undefinedHasSeed: withUndefined.has('seed'),"
+                + "   blankHasSeed: withBlank.has('seed'),"
+                + "   nullHasRestrictions: withNull.has('boardGenerationRestrictions'),"
+                + "   numericSeed: withNumeric.get('seed'),"
+                + "   namedSeed: withNamed.get('seed'),"
+                + "   namedRestrictions: withNamed.get('boardGenerationRestrictions')"
+                + " };"
+                + "}");
+
+    assertEquals(Boolean.FALSE, result.get("nullHasSeed"));
+    assertEquals(Boolean.FALSE, result.get("undefinedHasSeed"));
+    assertEquals(Boolean.FALSE, result.get("blankHasSeed"));
+    assertEquals(Boolean.FALSE, result.get("nullHasRestrictions"));
+    assertEquals("42", result.get("numericSeed"));
+    assertEquals("friday-night", result.get("namedSeed"));
+    assertEquals("RECOMMENDED_HARBOR_PLACEMENT", result.get("namedRestrictions"));
   }
 
   @Test
