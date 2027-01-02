@@ -13,7 +13,7 @@ import {
   getHexVertices,
   getPathEndpoints,
 } from "./board-state.js";
-import { getHarborPolygon } from "./geometry.js";
+import { getHarborPolygon, getNumberDiscLayout } from "./geometry.js";
 
 // ============================================================================
 // CANVAS RENDERING
@@ -125,33 +125,36 @@ export function drawSingleHexTile(ctx, hexTile, radius, isSelected) {
     ctx.stroke();
   }
 
-  // Number token chit
+  // Number token chit with official probability pips
   if (hexTile.numberToken != null) {
-    const chitRadius = radius * 0.34;
-    ctx.beginPath();
-    ctx.arc(
+    const disc = getNumberDiscLayout(
       hexTile.centerX,
-      hexTile.centerY - radius * 0.06,
-      chitRadius,
-      0,
-      Math.PI * 2
+      hexTile.centerY,
+      radius,
+      hexTile.numberToken
     );
+
+    ctx.beginPath();
+    ctx.arc(disc.chitCenterX, disc.chitCenterY, disc.chitRadius, 0, Math.PI * 2);
     ctx.fillStyle = BOARD_COLORS.tokenChitFill;
     ctx.fill();
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = BOARD_COLORS.tokenChitStroke;
     ctx.stroke();
 
-    const isHighProbability = hexTile.numberToken === 6 || hexTile.numberToken === 8;
+    const isHighProbability =
+      hexTile.numberToken === 6 || hexTile.numberToken === 8;
     ctx.fillStyle = isHighProbability
       ? BOARD_COLORS.tokenTextHighProb
       : BOARD_COLORS.tokenTextNormal;
-    ctx.font = `bold ${Math.max(10, Math.round(radius * 0.34))}px system-ui, sans-serif`;
-    ctx.fillText(
-      String(hexTile.numberToken),
-      hexTile.centerX,
-      hexTile.centerY - radius * 0.05
-    );
+    ctx.font = `bold ${disc.fontSize}px system-ui, sans-serif`;
+    ctx.fillText(String(hexTile.numberToken), disc.chitCenterX, disc.numberY);
+
+    for (const pt of disc.pipPoints) {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, disc.pipRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Terrain label

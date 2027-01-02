@@ -25,6 +25,7 @@ import {
   findClickedIntersection,
   findClickedPath,
   findClickedHexTile,
+  getPipsForNumber,
 } from "./geometry.js";
 import { renderCanvas } from "./board-renderer.js";
 
@@ -762,7 +763,12 @@ export function updateSelection({
           .join(", ")}`
       : "";
 
-    dom.selectedHexTileInfo.textContent = `Intersection #${intersection.id} | HexTiles [${terrainText}] | Paths [${pathsText}]${harborText}`;
+    const totalPips = touchingHexTiles.reduce(
+      (sum, tile) => sum + getPipsForNumber(tile.numberToken),
+      0
+    );
+
+    dom.selectedHexTileInfo.textContent = `Intersection #${intersection.id} | HexTiles [${terrainText}] | Total Pips: ${totalPips} (${totalPips}/36) | Paths [${pathsText}]${harborText}`;
     return;
   }
 
@@ -853,7 +859,9 @@ export function updateSelection({
           .join(", ")}`
       : "";
 
-    dom.selectedHexTileInfo.textContent = `HexTile #${hexTile.id} ${hexTile.terrain} (${tokenText}) | Axial (${hexTile.q}, ${hexTile.r}) | Paths ${pathsText} | Intersections ${intersectionsText}${harborText}`;
+    const pips = getPipsForNumber(hexTile.numberToken);
+
+    dom.selectedHexTileInfo.textContent = `HexTile #${hexTile.id} ${hexTile.terrain} (${tokenText}) | Pips: ${pips} (${pips}/36) | Axial (${hexTile.q}, ${hexTile.r}) | Paths ${pathsText} | Intersections ${intersectionsText}${harborText}`;
 
     dom.terrainButtons.forEach((btn) => {
       const isMatch = btn.dataset.terrain === hexTile.terrain;

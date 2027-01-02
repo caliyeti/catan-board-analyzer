@@ -18,6 +18,68 @@ import {
 export const PADDING = 24;
 
 /**
+ * Returns the official CATAN probability pip count (`1`–`5`) for a dice-roll
+ * number token (`2`–`12`, excluding `7`), or `0` for non-producing or invalid
+ * values.
+ *
+ * @param {number|string|null|undefined} numberToken
+ * @returns {number}
+ */
+export function getPipsForNumber(numberToken) {
+  if (numberToken == null || numberToken === "") return 0;
+  const n = Number(numberToken);
+  if (!Number.isInteger(n) || n < 2 || n > 12 || n === 7) return 0;
+  return 6 - Math.abs(7 - n);
+}
+
+/**
+ * Computes the circular number-disc geometry, number vertical offset, and
+ * evenly spaced probability pip dot coordinates scaled proportionally to
+ * `radius`.
+ *
+ * @param {number} centerX
+ * @param {number} centerY
+ * @param {number} radius
+ * @param {number|string|null|undefined} numberToken
+ * @returns {NumberDiscLayout}
+ */
+export function getNumberDiscLayout(centerX, centerY, radius, numberToken) {
+  const chitCenterX = centerX;
+  const chitCenterY = centerY - radius * 0.06;
+  const chitRadius = radius * 0.36;
+  const pipCount = getPipsForNumber(numberToken);
+  const fontSize = Math.max(9, Math.round(radius * 0.32));
+  const numberY = pipCount > 0 ? chitCenterY - chitRadius * 0.18 : chitCenterY;
+  const pipY = chitCenterY + chitRadius * 0.48;
+  const pipRadius = Math.max(0.9, Math.min(3.2, chitRadius * 0.115));
+  const maxRowHalfSpan = Math.max(0, chitRadius * 0.72 - pipRadius);
+  const idealSpacing = chitRadius * 0.3;
+  const pipSpacing =
+    pipCount > 1
+      ? Math.min(idealSpacing, (maxRowHalfSpan * 2) / (pipCount - 1))
+      : 0;
+  const startX = chitCenterX - ((pipCount - 1) * pipSpacing) / 2;
+
+  /** @type {Point2D[]} */
+  const pipPoints = [];
+  for (let i = 0; i < pipCount; i++) {
+    pipPoints.push({ x: startX + i * pipSpacing, y: pipY });
+  }
+
+  return {
+    chitCenterX,
+    chitCenterY,
+    chitRadius,
+    fontSize,
+    numberY,
+    pipCount,
+    pipRadius,
+    pipY,
+    pipPoints,
+  };
+}
+
+/**
  * Calculates an automatic hex radius that fits the selected board scenario and
  * orientation within the given viewport dimensions.
  *
