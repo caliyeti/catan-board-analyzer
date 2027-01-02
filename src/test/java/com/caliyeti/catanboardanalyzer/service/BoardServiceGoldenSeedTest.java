@@ -1,7 +1,6 @@
 package com.caliyeti.catanboardanalyzer.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import com.caliyeti.catanboardanalyzer.model.Board;
 import com.caliyeti.catanboardanalyzer.model.BoardGenerationRestriction;
@@ -24,7 +23,9 @@ import org.junit.jupiter.params.provider.CsvSource;
  * <p>Unlike same-run determinism checks ({@code assertEquals(first, second)}), these golden
  * snapshots detect unintended seed drift caused by changes to {@link ScenarioRegistry} topology or
  * harbor slot ordering, {@link SeedResolver} SHA-256 hashing, {@code ScenarioPool.shuffleTiles}, or
- * {@link BoardService#generateHarbors} ({@code HARBOR_SEED_SALT}).
+ * {@link BoardService#generateHarbors} ({@code HARBOR_SEED_SALT}). Assertions intentionally check
+ * logical board content only (terrains, number tokens, and harbor path IDs—never pixel coordinates)
+ * so they remain stable across client-side layout projection refactors ({@code #104}).
  *
  * <p><strong>Update policy:</strong> Golden snapshots in this class should <em>only</em> be
  * intentionally updated alongside an explicit, deliberate board generator change. Any unexpected
@@ -479,8 +480,8 @@ class BoardServiceGoldenSeedTest {
     assertEquals(pointy.seed(), flat.seed());
     assertEquals(extractTileAssignments(pointy), extractTileAssignments(flat));
     assertEquals(extractHarborAssignments(pointy), extractHarborAssignments(flat));
+    assertEquals(extractPathHarborAssignments(pointy), extractPathHarborAssignments(flat));
     assertEquals(pointy.harbors(), flat.harbors());
-    assertNotEquals(pointy.hexTiles(), flat.hexTiles());
   }
 
   private void assertGoldenAssignments(
@@ -491,13 +492,7 @@ class BoardServiceGoldenSeedTest {
     assertEquals(expectedSeed, board.seed());
     assertEquals(expectedTiles, extractTileAssignments(board));
     assertEquals(expectedHarbors, extractHarborAssignments(board));
-
-    List<HarborAssignment> pathHarbors =
-        board.paths().stream()
-            .filter(path -> path.harbor() != null)
-            .map(path -> harbor(path.id(), path.harbor().type()))
-            .toList();
-    assertEquals(expectedHarbors, pathHarbors);
+    assertEquals(expectedHarbors, extractPathHarborAssignments(board));
   }
 
   private void assertGoldenGenerateHarbors(
@@ -525,6 +520,13 @@ class BoardServiceGoldenSeedTest {
   private static List<HarborAssignment> extractHarborAssignments(Board board) {
     return board.harbors().stream()
         .map(harbor -> harbor(harbor.edgeId(), harbor.type()))
+        .toList();
+  }
+
+  private static List<HarborAssignment> extractPathHarborAssignments(Board board) {
+    return board.paths().stream()
+        .filter(path -> path.harbor() != null)
+        .map(path -> harbor(path.id(), path.harbor().type()))
         .toList();
   }
 
